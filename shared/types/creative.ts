@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { GenerationUsage } from '../utils/pricing'
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -52,3 +53,9 @@ export const creativeSchema = z.object({
   rationale: z.string().describe('One sentence on how the context shaped these choices.'),
 })
 export type Creative = z.infer<typeof creativeSchema>
+
+/** What `POST /api/generate` returns: the creative and what it cost. */
+export interface GenerateResponse {
+  creative: Creative
+  usage: GenerationUsage
+}

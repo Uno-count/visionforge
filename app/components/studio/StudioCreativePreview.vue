@@ -90,6 +90,8 @@ async function savePng() {
       <StudioField label="Button" for="e-cta"><Input id="e-cta" v-model="creative.cta" class="h-11 text-base" /></StudioField>
     </div>
 
+    <StudioCostPanel />
+
     <div class="mt-4 grid gap-2.5">
       <StudioCopyBlock
         v-if="caption"

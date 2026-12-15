@@ -1,6 +1,7 @@
 import { createGlobalState, useLocalStorage } from '@vueuse/core'
 import { computed, ref, shallowRef } from 'vue'
-import type { ClientContext, Creative, GenerateRequest, LayoutKey } from '#shared/types/creative'
+import type { ClientContext, Creative, GenerateRequest, GenerateResponse, LayoutKey } from '#shared/types/creative'
+import type { GenerationUsage } from '#shared/utils/pricing'
 import { SOCIAL_SIZES } from '#shared/utils/sizes'
 
 export interface Photo {
@@ -13,6 +14,7 @@ export interface Photo {
 const MAX_PHOTOS = 6
 
 export const useStudio = createGlobalState(() => {
+  const spend = useSpend()
   const form = useLocalStorage<ClientContext>('visionforge:form:v1', structuredClone(SAMPLE_CONTEXT), {
     initOnMounted: true,
     mergeDefaults: true,
@@ -92,10 +94,11 @@ export const useStudio = createGlobalState(() => {
         .map(p => ({ mediaType: 'image/jpeg', data: imageToBase64(p.img) }))
       status.value = images.length ? 'Reading your photos and writing the creative…' : 'Writing the creative…'
 
-      const result = await $fetch<Creative>('/api/generate', {
+      const { creative: result, usage } = await $fetch<GenerateResponse>('/api/generate', {
         method: 'POST',
         body: { context: c, images } satisfies GenerateRequest,
       })
+      spend.record(c.business, usage)
 
       creative.value = result
       isSample.value = false
@@ -107,7 +110,10 @@ export const useStudio = createGlobalState(() => {
       status.value = 'Done. Switch sizes and layouts in the preview.'
     }
     catch (e: unknown) {
-      const err = e as { statusMessage?: string, data?: { statusMessage?: string }, message?: string }
+      const err = e as { statusMessage?: string, data?: { statusMessage?: string, data?: { usage?: GenerationUsage } }, message?: string }
+      // A refused or cut-off answer is still billed: keep its cost in the log.
+      const usage = err.data?.data?.usage
+      if (usage) spend.record(c.business, usage)
       error.value = err.data?.statusMessage || err.statusMessage || err.message || 'Generation failed.'
       status.value = ''
     }
