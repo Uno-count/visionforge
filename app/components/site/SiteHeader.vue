@@ -13,7 +13,7 @@ const links = [
 <template>
   <nav class="flex items-center justify-between gap-4 border-b py-5">
     <a href="#top" id="top" class="font-display text-lg font-bold tracking-wide">
-      CONTEXTCRAFT<span class="text-brand">.</span>AI
+      VISIONFORGE<span class="text-brand">.</span>
     </a>
     <div class="hidden gap-7 text-sm font-medium md:flex">
       <a v-for="l in links" :key="l.label" :href="l.href" class="opacity-80 transition-opacity hover:opacity-100">{{ l.label }}</a>

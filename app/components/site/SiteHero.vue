@@ -37,7 +37,7 @@ onMounted(drawHero)
   <section class="relative grid grid-cols-1 gap-6 pt-9 sm:grid-cols-2 lg:grid-cols-[0.8fr_1.5fr_1fr]">
     <div class="hidden font-medium leading-relaxed lg:block">
       Context<br>Generate<br>Publish
-      <div class="mt-12 grid size-13 place-items-center rounded-full border-[5px] border-foreground font-display text-xl font-bold" aria-hidden="true">C</div>
+      <div class="mt-12 grid size-13 place-items-center rounded-full border-[5px] border-foreground font-display text-xl font-bold" aria-hidden="true">V</div>
     </div>
     <div>
       <div class="flex flex-wrap gap-2">
@@ -50,7 +50,7 @@ onMounted(drawHero)
         </Badge>
       </div>
       <div class="relative z-10 mt-4 aspect-square max-w-[340px] overflow-hidden rounded-[22px] bg-card">
-        <canvas ref="canvas" width="1080" height="1080" class="block size-full" aria-label="Example creative made by ContextCraft" />
+        <canvas ref="canvas" width="1080" height="1080" class="block size-full" aria-label="Example creative made by VisionForge" />
       </div>
     </div>
     <div class="hidden text-[clamp(22px,2.6vw,30px)] font-semibold leading-tight text-[#5d5b59] sm:block" aria-hidden="true">
@@ -58,8 +58,8 @@ onMounted(drawHero)
     </div>
   </section>
 
-  <p class="pointer-events-none relative z-20 -mt-4 whitespace-nowrap font-display text-[clamp(30px,8.6vw,112px)] font-bold leading-[.9] tracking-tight sm:-mt-7" aria-hidden="true">
-    CONTEXT<span class="text-dim">CRAFT</span>
+  <p class="pointer-events-none relative z-20 -mt-4 whitespace-nowrap font-display text-[clamp(32px,9.6vw,124px)] font-bold leading-[.9] tracking-tight sm:-mt-7" aria-hidden="true">
+    VISION<span class="text-dim">FORGE</span>
   </p>
 
   <div class="flex flex-wrap items-end justify-between gap-6 pb-14 pt-7">

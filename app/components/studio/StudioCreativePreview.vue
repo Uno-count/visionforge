@@ -41,7 +41,7 @@ const layoutModel = computed({
 })
 
 function slug(s: string) {
-  return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'contextcraft'
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'visionforge'
 }
 async function savePng() {
   const c = document.createElement('canvas')

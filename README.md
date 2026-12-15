@@ -1,4 +1,4 @@
-# ContextCraft AI
+# VisionForge
 
 AI content studio that turns a client's context (business, brand, audience, creative brief and reference photos) into on-brand social media visuals and copy, sized for each network.
 

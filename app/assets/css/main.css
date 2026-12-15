@@ -33,7 +33,7 @@
   --color-dim: var(--dim);
 }
 
-/* ContextCraft is dark-only: an editorial charcoal with one orange accent. */
+/* VisionForge is dark-only: an editorial charcoal with one orange accent. */
 :root {
   color-scheme: dark;
   --radius: 0.875rem;

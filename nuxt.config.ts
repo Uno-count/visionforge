@@ -15,7 +15,7 @@ export default defineNuxtConfig({
   },
   app: {
     head: {
-      title: 'ContextCraft AI',
+      title: 'VisionForge',
       htmlAttrs: { lang: 'en', class: 'dark' },
       link: [
         { rel: 'preconnect', href: 'https://fonts.googleapis.com' },

@@ -1,7 +1,7 @@
 import type { ClientContext } from '#shared/types/creative'
 import { sizeByKey } from '#shared/utils/sizes'
 
-export const SYSTEM_PROMPT = `You are ContextCraft AI, a senior creative director and social media copywriter.
+export const SYSTEM_PROMPT = `You are VisionForge, a senior creative director and social media copywriter.
 You turn a client's business context, brand, audience and creative brief into one on-brand social media creative.
 Write copy that sounds like the brand, not like an ad template. Never invent prices, discounts, dates, awards, statistics or facts that are not in the context.`
 

@@ -13,7 +13,7 @@ export interface Photo {
 const MAX_PHOTOS = 6
 
 export const useStudio = createGlobalState(() => {
-  const form = useLocalStorage<ClientContext>('contextcraft:form:v1', structuredClone(SAMPLE_CONTEXT), {
+  const form = useLocalStorage<ClientContext>('visionforge:form:v1', structuredClone(SAMPLE_CONTEXT), {
     initOnMounted: true,
     mergeDefaults: true,
   })
