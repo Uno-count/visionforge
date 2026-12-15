@@ -2,6 +2,12 @@
 import { Button } from '@/components/ui/button'
 
 const studio = useStudio()
+const spend = useSpend()
+onMounted(() => {
+  spend.refresh()
+  spend.loadPrices()
+  studio.refreshEstimate()
+})
 </script>
 
 <template>

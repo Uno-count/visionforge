@@ -1,103 +1,110 @@
-import Anthropic from '@anthropic-ai/sdk'
-import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod'
+import type Anthropic from '@anthropic-ai/sdk'
 import { creativeSchema, generateRequestSchema } from '#shared/types/creative'
 import type { GenerateResponse } from '#shared/types/creative'
-import { formatUsd, modelUsage, summarize } from '#shared/utils/pricing'
-import type { ModelUsage } from '#shared/utils/pricing'
-import { SYSTEM_PROMPT, buildUserPrompt } from '../utils/prompt'
-
-let client: Anthropic | null = null
-function getClient(apiKey: string) {
-  // With no key in runtime config, the SDK falls back to ANTHROPIC_API_KEY or an `ant auth login` profile.
-  client ??= apiKey ? new Anthropic({ apiKey }) : new Anthropic()
-  return client
-}
+import type { GenerationStatus, GenerationUsage, ModelPrice, ModelUsage } from '#shared/utils/pricing'
+import { formatUsd, modelUsage, resolvePrice, sumTokens, USAGE_VERSION } from '#shared/utils/pricing'
 
 /**
  * Splits the reply's token usage by the model that produced it. With a server-side
  * fallback, `usage.iterations` holds one entry per model that ran, each billed at its
  * own rates. Without iterations, the top-level usage belongs to `message.model`.
  */
-function usageByModel(message: Anthropic.Beta.BetaMessage): ModelUsage[] {
+function usageByModel(message: Anthropic.Beta.BetaMessage, overrides: Record<string, ModelPrice>): ModelUsage[] {
   const u = message.usage
   const entries = (u.iterations ?? []).filter(i => i.type === 'message' || i.type === 'fallback_message')
   if (entries.length) {
-    return entries.map(i => modelUsage(
-      ('model' in i && i.model) || message.model,
-      {
+    return entries.map((i) => {
+      const model = ('model' in i && i.model) || message.model
+      return modelUsage(model, {
         inputTokens: i.input_tokens,
         outputTokens: i.output_tokens,
         cacheReadTokens: i.cache_read_input_tokens ?? 0,
         cacheWriteTokens: i.cache_creation_input_tokens ?? 0,
-      },
-      i.type === 'fallback_message',
-    ))
+      }, resolvePrice(model, overrides), i.type === 'fallback_message')
+    })
   }
   return [modelUsage(message.model, {
     inputTokens: u.input_tokens,
     outputTokens: u.output_tokens,
     cacheReadTokens: u.cache_read_input_tokens ?? 0,
     cacheWriteTokens: u.cache_creation_input_tokens ?? 0,
-  })]
+  }, resolvePrice(message.model, overrides))]
 }
 
 export default defineEventHandler(async (event): Promise<GenerateResponse> => {
+  const t0 = Date.now()
   const body = await readValidatedBody(event, b => generateRequestSchema.safeParse(b))
   if (!body.success)
     throw createError({ statusCode: 400, statusMessage: 'Invalid request', data: body.error.issues })
 
+  const { anthropicModel: model } = useRuntimeConfig(event)
   const { context, images } = body.data
-  const config = useRuntimeConfig(event)
+  const request = buildRequest(body.data)
+  const [overrides, estimate] = [await getPriceOverrides(), estimateFor(await requestKey(model, body.data))]
+  const t1 = Date.now()
 
-  const content: Anthropic.Beta.BetaContentBlockParam[] = [
-    ...images.map(img => ({
-      type: 'image' as const,
-      source: { type: 'base64' as const, media_type: img.mediaType, data: img.data },
-    })),
-    { type: 'text', text: buildUserPrompt(context, images.length) },
-  ]
+  /** Builds and stores one usage record, whatever the outcome. */
+  async function record(status: GenerationStatus, error: string | null, message: Anthropic.Beta.BetaMessage | null, t2: number): Promise<GenerationUsage> {
+    const models = message ? usageByModel(message, overrides) : []
+    const usage: GenerationUsage = {
+      version: USAGE_VERSION,
+      id: crypto.randomUUID(),
+      at: new Date().toISOString(),
+      status,
+      error,
+      business: context.business.trim(),
+      modelRequested: model,
+      stopReason: message?.stop_reason ?? null,
+      messageId: message?.id ?? null,
+      photos: images.length,
+      formats: context.sizes.length,
+      stages: { prepareMs: t1 - t0, requestMs: t2 - t1, totalMs: Date.now() - t0 },
+      calls: { replied: message ? 1 : 0, failed: message ? 0 : 1 },
+      models,
+      totals: { ...sumTokens(models), costUsd: models.reduce((n, m) => n + (m.costUsd ?? 0), 0) },
+      incomplete: models.some(m => m.costUsd === null),
+      estimate,
+    }
+    await saveUsage(usage)
+    const vsEstimate = estimate?.costUsd ? `, estimated ${formatUsd(estimate.costUsd)}` : ''
+    console.info(
+      `[generate] ${status} ${formatUsd(usage.totals.costUsd)}${usage.incomplete ? ' (lower bound: unknown price)' : ''}${vsEstimate},`,
+      `${usage.totals.inputTokens} in / ${usage.totals.outputTokens} out tokens,`,
+      `${models.map(m => m.model).join(' -> ') || model}, ${(usage.stages.totalMs / 1000).toFixed(1)} s`,
+    )
+    return usage
+  }
 
-  const started = Date.now()
+  let message: Anthropic.Beta.BetaMessage & { parsed_output?: unknown }
   try {
-    const message = await getClient(config.anthropicApiKey).beta.messages.parse({
-      model: config.anthropicModel,
+    message = await anthropic(event).beta.messages.parse({
+      model,
       max_tokens: 16000,
       // Server-side fallback: if a safety classifier declines, the API retries on a fallback model.
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      output_config: { effort: 'medium', format: betaZodOutputFormat(creativeSchema) },
-      system: SYSTEM_PROMPT,
-      messages: [{ role: 'user', content }],
+      output_config: { effort: EFFORT, format: creativeFormat },
+      ...request,
     })
-
-    // Measured from the API's reply, so a refused or cut-off answer still reports what it cost.
-    const usage = summarize(usageByModel(message), {
-      durationMs: Date.now() - started,
-      photos: images.length,
-      formats: context.sizes.length,
-    })
-    console.info(
-      `[generate] ${formatUsd(usage.totals.costUsd)}${usage.incomplete ? ' (incomplete: unknown model price)' : ''},`,
-      `${usage.totals.inputTokens} in / ${usage.totals.outputTokens} out tokens,`,
-      `${usage.models.map(m => m.model).join(' -> ')}, ${(usage.durationMs / 1000).toFixed(1)} s`,
-    )
-
-    if (message.stop_reason === 'refusal')
-      throw createError({ statusCode: 422, statusMessage: 'Claude declined this request. Try rewording the brief.', data: { usage } })
-    if (message.stop_reason === 'max_tokens' || !message.parsed_output)
-      throw createError({ statusCode: 502, statusMessage: 'The response was incomplete. Please try again.', data: { usage } })
-
-    return { creative: message.parsed_output, usage }
   }
   catch (err) {
-    if (err instanceof Anthropic.AuthenticationError)
-      throw createError({ statusCode: 500, statusMessage: 'Server is missing a valid Anthropic API key.' })
-    if (err instanceof Anthropic.RateLimitError)
-      throw createError({ statusCode: 429, statusMessage: 'Too many requests right now. Wait a minute and try again.' })
-    if (err instanceof Anthropic.BadRequestError)
-      throw createError({ statusCode: 400, statusMessage: err.message })
-    if (err instanceof Anthropic.APIError)
-      throw createError({ statusCode: 502, statusMessage: `Claude API error (${err.status ?? 'network'})` })
-    throw err
+    // No reply: nothing billed, but the attempt is recorded.
+    const e = apiError(err)
+    await record('failed', 'statusMessage' in e && e.statusMessage ? String(e.statusMessage) : e.message, null, Date.now())
+    throw e
   }
+
+  const t2 = Date.now()
+  const parsed = creativeSchema.safeParse(message.parsed_output)
+  if (message.stop_reason === 'refusal') {
+    const usage = await record('refused', 'Claude declined this request.', message, t2)
+    throw createError({ statusCode: 422, statusMessage: 'Claude declined this request. Try rewording the brief.', data: { usage } })
+  }
+  if (message.stop_reason === 'max_tokens' || !parsed.success) {
+    const usage = await record('incomplete', 'The reply was cut off or did not match the expected format.', message, t2)
+    throw createError({ statusCode: 502, statusMessage: 'The response was incomplete. Please try again.', data: { usage } })
+  }
+
+  const usage = await record('ok', null, message, t2)
+  return { creative: parsed.data, usage, budget: await currentBudget() }
 })

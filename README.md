@@ -24,6 +24,19 @@ Other scripts: `npm run build`, `npm run preview`, `npx nuxi typecheck`.
 4. **Generation** (`server/api/generate.post.ts`): one Claude call (`claude-opus-5-5`) with structured output validated by Zod (`shared/types/creative.ts`). Returns headline, subline, CTA, description, a caption per platform, hashtags, alt text, an image prompt, a palette, a layout and the chosen photo. Server-side refusal fallback is on (`fallbacks: "default"`); remove those two lines in the route if you don't want it.
 5. **Visual** (`app/utils/canvas.ts`): composed on a `<canvas>` at the exact pixel size for each format, in four layouts (overlay, split, frame, poster). Save as PNG.
 
+## Cost per generation
+
+Every generation is costed from the token counts in Claude's reply, and you see an estimate before you spend anything.
+
+- **Estimate before spending:** `POST /api/estimate` counts the exact input tokens with Claude's free token-counting endpoint (photos included) and assumes output from the number of formats. After 3 successful runs the output guess is calibrated from your real history. The studio shows "Estimated cost ≈ $x" next to Generate, and warns if this run would take the month past 80% of the budget or over it. It never blocks.
+- **Permanent, shared records:** every call (ok, refused, cut off or failed) is saved on the server under `.data/kv/usage/<YYYY-MM>/` with Nitro storage, so the history and monthly totals survive restarts and are the same in every browser. The budget is saved there too (`GET/PUT /api/budget`). Months are UTC. Each record has a `version` (currently 2) so the format can change later.
+- **Detailed accounting:** each record keeps cost and tokens per model (a server-side fallback answer is shown separately), the prices used and where they came from, the estimate it was compared with, timings (prepare, Claude, total), stop reason, message id, photo and format counts. `GET /api/usage` returns the budget, recent records and month stats (failed/refused/cut-off counts, average cost, actual vs. estimate ratio).
+- **Prices:** Anthropic's API does not publish prices, so `shared/utils/pricing.ts` holds a built-in table (USD per million tokens) and `PUT /api/prices` saves an override per model when prices change. `GET /api/prices` also asks the Models API for the configured model's name and lifecycle. A model with no known price is shown as "unknown" and totals are marked as a lower bound.
+
+Files: `server/utils/usageStore.ts` (storage), `server/utils/estimate.ts`, `server/utils/claudeRequest.ts` (the request, shared by estimate and generate so they match), `app/composables/useSpend.ts`, `StudioEstimate.vue`, `StudioCostPanel.vue`.
+
+To move records to a database later, only `usageStore.ts` changes.
+
 ## Project layout
 
 ```

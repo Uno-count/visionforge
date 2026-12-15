@@ -14,7 +14,7 @@ const spend = useSpend()
         <span class="hidden text-sm text-muted-foreground sm:block">Studio</span>
       </div>
       <div class="flex items-center gap-2">
-        <span class="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px]" :title="`Spent in ${spend.month.value}, saved in this browser`">
+        <span class="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px]" :title="`Spent in ${spend.budget.value?.month ?? 'this month'} (UTC), recorded on the server`">
           <CircleDollarSignIcon class="size-4 text-brand" />
           {{ formatUsd(spend.monthUsd.value) }} <span class="hidden text-muted-foreground sm:inline">this month</span>
         </span>

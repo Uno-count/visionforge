@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { GenerationUsage } from '../utils/pricing'
+import type { BudgetStatus, Estimate, GenerationUsage } from '../utils/pricing'
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/)
 
@@ -58,4 +58,36 @@ export type Creative = z.infer<typeof creativeSchema>
 export interface GenerateResponse {
   creative: Creative
   usage: GenerationUsage
+  budget: BudgetStatus
+}
+
+/** What `POST /api/estimate` returns: the predicted cost and the budget if it were spent. */
+export interface EstimateResponse {
+  estimate: Estimate
+  budget: BudgetStatus
+}
+
+/** What `GET /api/usage` returns. */
+export interface UsageResponse {
+  budget: BudgetStatus
+  /** Newest first. */
+  recent: GenerationUsage[]
+  month: {
+    failed: number
+    refused: number
+    incomplete: number
+    averageUsd: number
+    /** Median of actual / estimated cost, over generations that had an estimate. Null without any. */
+    estimateRatio: number | null
+    /** Some generation used a model without a known price, so the total is a lower bound. */
+    lowerBound: boolean
+  }
+}
+
+/** What `GET /api/prices` returns. */
+export interface PricesResponse {
+  configuredModel: string
+  models: { model: string, prices: import('../utils/pricing').ModelPrice, source: import('../utils/pricing').PriceSource }[]
+  /** From Anthropic's Models API: whether the configured model is active, deprecated or retired. Null if it could not be read. */
+  modelInfo: { displayName: string, lifecycle: string, deprecatedAt: string | null, retiresAt: string | null } | null
 }

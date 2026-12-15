@@ -1,7 +1,6 @@
-import { createGlobalState, useLocalStorage } from '@vueuse/core'
+import { createGlobalState, useLocalStorage, watchDebounced } from '@vueuse/core'
 import { computed, ref, shallowRef } from 'vue'
-import type { ClientContext, Creative, GenerateRequest, GenerateResponse, LayoutKey } from '#shared/types/creative'
-import type { GenerationUsage } from '#shared/utils/pricing'
+import type { ClientContext, Creative, EstimateResponse, GenerateRequest, GenerateResponse, LayoutKey } from '#shared/types/creative'
 import { SOCIAL_SIZES } from '#shared/utils/sizes'
 
 export interface Photo {
@@ -79,6 +78,51 @@ export const useStudio = createGlobalState(() => {
     await Promise.all(photos.value.map(p => p.img.decode().catch(() => undefined)))
   }
 
+  async function requestBody(): Promise<GenerateRequest> {
+    await waitForImages()
+    const images: GenerateRequest['images'] = photos.value
+      .filter(p => p.img.naturalWidth)
+      .map(p => ({ mediaType: 'image/jpeg', data: imageToBase64(p.img) }))
+    return { context: form.value, images }
+  }
+
+  const errorText = (e: unknown, fallback: string) => {
+    const err = e as { statusMessage?: string, data?: { statusMessage?: string }, message?: string }
+    return err.data?.statusMessage || err.statusMessage || err.message || fallback
+  }
+
+  // Estimate before spending: token counting is free, so it refreshes as the brief changes.
+  const estimate = ref<EstimateResponse | null>(null)
+  const estimating = ref(false)
+  const estimateError = ref('')
+  let estimateSeq = 0
+
+  async function refreshEstimate() {
+    const c = form.value
+    if (!c.business.trim() && !c.about.trim()) {
+      estimate.value = null
+      return
+    }
+    const seq = ++estimateSeq
+    estimating.value = true
+    try {
+      const res = await $fetch<EstimateResponse>('/api/estimate', { method: 'POST', body: await requestBody() })
+      if (seq === estimateSeq) {
+        estimate.value = res
+        estimateError.value = ''
+      }
+    }
+    catch (e) {
+      if (seq === estimateSeq) estimateError.value = errorText(e, 'Could not estimate the cost.')
+    }
+    finally {
+      if (seq === estimateSeq) estimating.value = false
+    }
+  }
+
+  if (import.meta.client)
+    watchDebounced([form, photos], refreshEstimate, { deep: true, debounce: 1200 })
+
   async function generate() {
     error.value = ''
     const c = form.value
@@ -88,17 +132,10 @@ export const useStudio = createGlobalState(() => {
     }
     loading.value = true
     try {
-      await waitForImages()
-      const images: GenerateRequest['images'] = photos.value
-        .filter(p => p.img.naturalWidth)
-        .map(p => ({ mediaType: 'image/jpeg', data: imageToBase64(p.img) }))
-      status.value = images.length ? 'Reading your photos and writing the creative…' : 'Writing the creative…'
+      const body = await requestBody()
+      status.value = body.images.length ? 'Reading your photos and writing the creative…' : 'Writing the creative…'
 
-      const { creative: result, usage } = await $fetch<GenerateResponse>('/api/generate', {
-        method: 'POST',
-        body: { context: c, images } satisfies GenerateRequest,
-      })
-      spend.record(c.business, usage)
+      const { creative: result } = await $fetch<GenerateResponse>('/api/generate', { method: 'POST', body })
 
       creative.value = result
       isSample.value = false
@@ -110,21 +147,20 @@ export const useStudio = createGlobalState(() => {
       status.value = 'Done. Switch sizes and layouts in the preview.'
     }
     catch (e: unknown) {
-      const err = e as { statusMessage?: string, data?: { statusMessage?: string, data?: { usage?: GenerationUsage } }, message?: string }
-      // A refused or cut-off answer is still billed: keep its cost in the log.
-      const usage = err.data?.data?.usage
-      if (usage) spend.record(c.business, usage)
-      error.value = err.data?.statusMessage || err.statusMessage || err.message || 'Generation failed.'
+      error.value = errorText(e, 'Generation failed.')
       status.value = ''
     }
     finally {
       loading.value = false
+      // The server records every attempt (failed and refused ones too): reload the totals.
+      await spend.refresh()
     }
   }
 
   return {
     form, photos, heroIndex, heroPhoto, creative, isSample, layout, activeSize, seed,
     loading, status, error, orderedSizes, maxPhotos: MAX_PHOTOS,
+    estimate, estimating, estimateError, refreshEstimate,
     addFiles, removePhoto, toggleSize, loadSample, clearForm, nextVariation, generate,
   }
 })

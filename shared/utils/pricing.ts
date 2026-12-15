@@ -1,17 +1,24 @@
 /**
- * Claude API list prices in US dollars per million tokens.
- * Source: https://platform.claude.com/docs/en/about-claude/pricing (checked 2026-12).
- * Update this table when prices change. Every usage record stores the prices it was
- * costed with, so old records can be re-priced later.
+ * Prices, usage records and cost math, shared by the server and the studio.
+ *
+ * Prices are US dollars per million tokens. The built-in table follows
+ * https://platform.claude.com/docs/en/about-claude/pricing (checked 2026-12).
+ * Anthropic's Models API does not publish prices, so the server lets you override
+ * any model's price at runtime (PUT /api/prices); every record says which source
+ * its prices came from and keeps the prices it was costed with.
  */
+
 export interface ModelPrice {
   inputPerM: number
   outputPerM: number
   /** Reading a cached prompt prefix. */
   cacheReadPerM: number
-  /** Writing a prompt prefix to the 5-minute cache (1.25x input). */
+  /** Writing a prompt prefix to the 5-minute cache. */
   cacheWritePerM: number
 }
+
+/** `table`: the built-in list below. `settings`: an override saved on the server. */
+export type PriceSource = 'table' | 'settings'
 
 const price = (input: number, output: number, cacheRead: number): ModelPrice => ({
   inputPerM: input,
@@ -30,8 +37,13 @@ export const MODEL_PRICES: Record<string, ModelPrice> = {
   'claude-haiku-5-5': price(0.1, 0.5, 0.01),
 }
 
-export function priceFor(model: string): ModelPrice | null {
-  return MODEL_PRICES[model] ?? null
+export interface ResolvedPrice { prices: ModelPrice, source: PriceSource }
+
+/** Looks a model up in the overrides first, then the built-in table. */
+export function resolvePrice(model: string, overrides: Record<string, ModelPrice> = {}): ResolvedPrice | null {
+  if (overrides[model]) return { prices: overrides[model], source: 'settings' }
+  if (MODEL_PRICES[model]) return { prices: MODEL_PRICES[model], source: 'table' }
+  return null
 }
 
 /** Tokens one model used in one request. */
@@ -42,28 +54,17 @@ export interface TokenCounts {
   cacheWriteTokens: number
 }
 
+export const ZERO_TOKENS: TokenCounts = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }
+
 /** One model's share of a request: tokens, the prices applied, and the cost. */
 export interface ModelUsage extends TokenCounts {
   model: string
-  /** Set when this model answered after another declined (server-side fallback). */
+  /** This model answered after another declined (server-side fallback). */
   fallback: boolean
   /** Null when no price is known for the model; then it is left out of the total. */
   prices: ModelPrice | null
+  priceSource: PriceSource | null
   costUsd: number | null
-}
-
-/** What one generation used and cost. */
-export interface GenerationUsage {
-  version: 1
-  /** ISO time the generation finished. */
-  at: string
-  durationMs: number
-  photos: number
-  formats: number
-  models: ModelUsage[]
-  totals: TokenCounts & { costUsd: number }
-  /** Something was used whose price is unknown, so `totals.costUsd` is a lower bound. */
-  incomplete: boolean
 }
 
 export function costOf(t: TokenCounts, p: ModelPrice): number {
@@ -75,27 +76,117 @@ export function costOf(t: TokenCounts, p: ModelPrice): number {
   ) / 1e6
 }
 
-export function modelUsage(model: string, t: TokenCounts, fallback = false): ModelUsage {
-  const prices = priceFor(model)
-  return { model, fallback, ...t, prices, costUsd: prices ? costOf(t, prices) : null }
+export function modelUsage(model: string, t: TokenCounts, resolved: ResolvedPrice | null, fallback = false): ModelUsage {
+  return {
+    model,
+    fallback,
+    ...t,
+    prices: resolved?.prices ?? null,
+    priceSource: resolved?.source ?? null,
+    costUsd: resolved ? costOf(t, resolved.prices) : null,
+  }
 }
 
-export function summarize(models: ModelUsage[], extra: { durationMs: number, photos: number, formats: number }): GenerationUsage {
+export function sumTokens(models: TokenCounts[]): TokenCounts {
   const sum = (k: keyof TokenCounts) => models.reduce((n, m) => n + m[k], 0)
   return {
-    version: 1,
-    at: new Date().toISOString(),
-    ...extra,
-    models,
-    totals: {
-      inputTokens: sum('inputTokens'),
-      outputTokens: sum('outputTokens'),
-      cacheReadTokens: sum('cacheReadTokens'),
-      cacheWriteTokens: sum('cacheWriteTokens'),
-      costUsd: models.reduce((n, m) => n + (m.costUsd ?? 0), 0),
-    },
-    incomplete: models.some(m => m.costUsd === null),
+    inputTokens: sum('inputTokens'),
+    outputTokens: sum('outputTokens'),
+    cacheReadTokens: sum('cacheReadTokens'),
+    cacheWriteTokens: sum('cacheWriteTokens'),
   }
+}
+
+/** The cost predicted before a generation, from counted input tokens and assumed output. */
+export interface Estimate {
+  model: string
+  /** Input tokens as Claude's token-counting endpoint counted them (photos included). */
+  inputTokens: number
+  /** Output tokens assumed: reply plus thinking, scaled by `calibration`. */
+  outputTokens: number
+  /** Multiplier learned from recent generations (actual / assumed output); 1 before enough history. */
+  calibration: number
+  /** Generations the calibration is based on. */
+  calibrationSamples: number
+  prices: ModelPrice | null
+  priceSource: PriceSource | null
+  /** Null when the model has no known price. */
+  costUsd: number | null
+}
+
+/** Bump when a field changes meaning. Version 1 records were kept in the browser only. */
+export const USAGE_VERSION = 2
+
+/**
+ * `ok`: a creative came back. `refused`: Claude declined (billed). `incomplete`: the reply was
+ * cut off or unreadable (billed). `failed`: no reply at all, e.g. network or auth error (not billed).
+ */
+export type GenerationStatus = 'ok' | 'refused' | 'incomplete' | 'failed'
+
+/** Everything one generation used, what it was for, and what it cost. Stored on the server. */
+export interface GenerationUsage {
+  version: typeof USAGE_VERSION
+  id: string
+  /** ISO time the generation finished. */
+  at: string
+  status: GenerationStatus
+  /** Why it was not `ok`, in plain words. */
+  error: string | null
+  business: string
+  /** The model the request asked for. A fallback may have answered instead (see `models`). */
+  modelRequested: string
+  stopReason: string | null
+  /** Claude's message id, for matching against the Console's usage page. */
+  messageId: string | null
+  photos: number
+  formats: number
+  /** Milliseconds: building the request (photos, prompt), waiting for Claude, and the whole run. */
+  stages: { prepareMs: number, requestMs: number, totalMs: number }
+  /** API calls that got a reply, and ones that did not (failed calls are not billed). */
+  calls: { replied: number, failed: number }
+  models: ModelUsage[]
+  totals: TokenCounts & { costUsd: number }
+  /** A model without a known price answered, so `totals.costUsd` is a lower bound. */
+  incomplete: boolean
+  /** What was predicted before generating, when an estimate was made for this exact request. */
+  estimate: Estimate | null
+}
+
+export type BudgetState = 'none' | 'ok' | 'warning' | 'over'
+
+/** How the current month stands against the budget. Months are calendar months in UTC. */
+export interface BudgetStatus {
+  /** Null: no budget set. */
+  budgetUsd: number | null
+  /** `2026-12` */
+  month: string
+  spentUsd: number
+  generations: number
+  /** Spent plus a pending estimate, when one is given. */
+  committedUsd: number
+  /** committed / budget * 100; null without a budget. */
+  percentUsed: number | null
+  remainingUsd: number | null
+  state: BudgetState
+}
+
+/** From this share of the budget used or committed, the state is `warning`. */
+export const WARNING_PERCENT = 80
+
+export function budgetStatus(budgetUsd: number | null, month: string, spentUsd: number, generations: number, pendingUsd = 0): BudgetStatus {
+  const committedUsd = spentUsd + pendingUsd
+  if (budgetUsd === null) {
+    return { budgetUsd, month, spentUsd, generations, committedUsd, percentUsed: null, remainingUsd: null, state: 'none' }
+  }
+  const percentUsed = budgetUsd > 0 ? (committedUsd / budgetUsd) * 100 : (committedUsd > 0 ? Infinity : 0)
+  const state: BudgetState = committedUsd > budgetUsd ? 'over' : percentUsed >= WARNING_PERCENT ? 'warning' : 'ok'
+  return { budgetUsd, month, spentUsd, generations, committedUsd, percentUsed, remainingUsd: budgetUsd - committedUsd, state }
+}
+
+/** `2026-12` in UTC. */
+export function monthOf(d: Date | string): string {
+  const x = typeof d === 'string' ? new Date(d) : d
+  return `${x.getUTCFullYear()}-${String(x.getUTCMonth() + 1).padStart(2, '0')}`
 }
 
 /** `$0.0123` below a dollar, `$1.23` from a dollar up. */
