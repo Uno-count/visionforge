@@ -1,74 +1,51 @@
 <script setup lang="ts">
-import { ArrowUpRightIcon } from '@lucide/vue'
-import { useIntervalFn, usePreferredReducedMotion } from '@vueuse/core'
-import { Badge } from '@/components/ui/badge'
+import { ArrowRightIcon, CircleDollarSignIcon, RatioIcon, TypeIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 
-const tags = [
-  { label: 'Brand voice', on: false },
-  { label: 'Audience', on: false },
-  { label: 'Reference photos', on: false },
-  { label: 'Social sizes', on: true },
-  { label: 'Captions', on: true },
-  { label: 'Image prompts', on: false },
+const [story, square, wide] = SHOWCASE
+const facts = [
+  { icon: RatioIcon, text: '9 social formats from one brief' },
+  { icon: TypeIcon, text: 'A caption written for each platform' },
+  { icon: CircleDollarSignIcon, text: 'Cost shown for every generation' },
 ]
-const words = ['Context', 'Generate', 'Describe', 'Resize', 'Caption', 'Publish', 'Powered by AI']
-const active = ref(1)
-const motion = usePreferredReducedMotion()
-useIntervalFn(() => {
-  if (motion.value !== 'reduce') active.value = (active.value + 1) % words.length
-}, 1800)
-
-const canvas = ref<HTMLCanvasElement>()
-async function drawHero() {
-  if (!canvas.value) return
-  await loadCanvasFonts()
-  renderCreative(canvas.value, 1080, 1080, {
-    ...SAMPLE_CREATIVE,
-    layout: 'overlay',
-    brand: 'Ember & Oak',
-    seed: 11,
-  })
-}
-onMounted(drawHero)
 </script>
 
 <template>
-  <section class="relative grid grid-cols-1 gap-6 pt-9 sm:grid-cols-2 lg:grid-cols-[0.8fr_1.5fr_1fr]">
-    <div class="hidden font-medium leading-relaxed lg:block">
-      Context<br>Generate<br>Publish
-      <div class="mt-12 grid size-13 place-items-center rounded-full border-[5px] border-foreground font-display text-xl font-bold" aria-hidden="true">V</div>
-    </div>
-    <div>
-      <div class="flex flex-wrap gap-2">
-        <Badge
-          v-for="t in tags" :key="t.label"
-          :variant="t.on ? 'default' : 'outline'"
-          class="rounded-full px-3 py-1 text-[13px] font-normal"
-        >
-          {{ t.label }}
-        </Badge>
+  <section class="relative overflow-hidden">
+    <!-- soft ember glow behind the showcase -->
+    <div class="pointer-events-none absolute -right-40 top-10 size-[720px] rounded-full bg-[radial-gradient(circle,rgba(255,90,31,.22),transparent_62%)]" aria-hidden="true" />
+    <div class="relative mx-auto grid max-w-[1240px] items-center gap-12 px-4 pb-20 pt-10 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:pt-16">
+      <div>
+        <h1 class="font-display text-[clamp(34px,4.3vw,54px)] font-bold leading-[1.02] tracking-tight">
+          Brand context in.<br><span class="text-brand">Ready-to-post</span> creatives out.
+        </h1>
+        <p class="mt-6 max-w-[48ch] text-lg text-[#c9c5bf]">
+          Tell VisionForge about the business, the brand, the audience and the brief. Add the client's photos.
+          Get on-brand visuals and copy, sized for every feed you post to.
+        </p>
+        <div class="mt-8 flex flex-wrap gap-3">
+          <Button as-child size="lg" class="h-12 rounded-full bg-brand px-6 text-base font-semibold text-brand-foreground hover:bg-brand/90">
+            <NuxtLink to="/studio">Open the studio <ArrowRightIcon /></NuxtLink>
+          </Button>
+          <Button as-child size="lg" variant="outline" class="h-12 rounded-full px-6 text-base">
+            <a href="#how">See how it works</a>
+          </Button>
+        </div>
+        <ul class="mt-10 grid gap-3 text-sm text-muted-foreground sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
+          <li v-for="f in facts" :key="f.text" class="flex items-start gap-2">
+            <component :is="f.icon" class="mt-0.5 size-4 shrink-0 text-brand" />{{ f.text }}
+          </li>
+        </ul>
       </div>
-      <div class="relative z-10 mt-4 aspect-square max-w-[340px] overflow-hidden rounded-[22px] bg-card">
-        <canvas ref="canvas" width="1080" height="1080" class="block size-full" aria-label="Example creative made by VisionForge" />
+
+      <!-- One brief, three formats: a fanned stack of real renders -->
+      <div class="relative mx-auto grid w-full max-w-[600px] grid-cols-[0.62fr_1fr] items-end gap-4">
+        <SiteCreativeCard :item="story!" class="-rotate-3 self-start" />
+        <div class="grid gap-4">
+          <SiteCreativeCard :item="square!" class="rotate-1" />
+          <SiteCreativeCard :item="wide!" class="-rotate-1" />
+        </div>
       </div>
-    </div>
-    <div class="hidden text-[clamp(22px,2.6vw,30px)] font-semibold leading-tight text-[#5d5b59] sm:block" aria-hidden="true">
-      <div v-for="(w, i) in words" :key="w" class="transition-colors duration-500" :class="{ 'text-foreground': i === active }">{{ w }}</div>
     </div>
   </section>
-
-  <p class="pointer-events-none relative z-20 -mt-4 whitespace-nowrap font-display text-[clamp(32px,9.6vw,124px)] font-bold leading-[.9] tracking-tight sm:-mt-7" aria-hidden="true">
-    VISION<span class="text-dim">FORGE</span>
-  </p>
-
-  <div class="flex flex-wrap items-end justify-between gap-6 pb-14 pt-7">
-    <div>
-      <h1 class="max-w-[20ch] text-[clamp(22px,2.2vw,28px)] font-semibold leading-tight">Your client's context, turned into content.</h1>
-      <p class="mt-2 max-w-[46ch] text-muted-foreground">Give it the business, the brand and the brief. Get on-brand visuals and copy, sized for every feed.</p>
-    </div>
-    <Button as="a" href="#studio" size="lg" class="h-12 rounded-full px-6 text-base font-semibold">
-      Start creating <ArrowUpRightIcon />
-    </Button>
-  </div>
 </template>

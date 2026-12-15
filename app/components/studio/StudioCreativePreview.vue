@@ -57,7 +57,7 @@ async function savePng() {
 </script>
 
 <template>
-  <aside class="rounded-[26px] border bg-card p-4 lg:sticky lg:top-4" aria-label="Generated content">
+  <aside class="rounded-[26px] border bg-card p-4 lg:sticky lg:top-20" aria-label="Generated content">
     <Tabs v-model="activeSize">
       <TabsList class="h-auto w-full justify-start gap-1.5 overflow-x-auto bg-transparent p-0">
         <TabsTrigger

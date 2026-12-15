@@ -1,11 +1,15 @@
+<script setup lang="ts">
+useSeoMeta({ title: 'VisionForge · On-brand social content from client context' })
+</script>
+
 <template>
   <div>
-    <div class="mx-auto max-w-[1240px] px-4 sm:px-8">
-      <SiteHeader />
-      <SiteHero />
-    </div>
-    <StudioSection />
+    <SiteHeader />
+    <SiteHero />
     <SiteHowItWorks />
+    <SiteFormats />
+    <SiteOutputs />
+    <SiteCta />
     <SiteFooter />
   </div>
 </template>

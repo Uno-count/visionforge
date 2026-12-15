@@ -9,6 +9,8 @@ useSeoMeta({
 </script>
 
 <template>
-  <NuxtPage />
+  <NuxtLayout>
+    <NuxtPage />
+  </NuxtLayout>
   <Toaster position="bottom-center" theme="dark" />
 </template>
