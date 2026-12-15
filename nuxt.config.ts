@@ -1,0 +1,27 @@
+import tailwindcss from '@tailwindcss/vite'
+
+// https://nuxt.com/docs/api/configuration/nuxt-config
+export default defineNuxtConfig({
+  compatibilityDate: '2025-07-15',
+  devtools: { enabled: true },
+  modules: ['shadcn-nuxt'],
+  css: ['~/assets/css/main.css'],
+  vite: { plugins: [tailwindcss()] },
+  shadcn: { prefix: '', componentDir: './app/components/ui' },
+  runtimeConfig: {
+    // Server-only. Set ANTHROPIC_API_KEY (or NUXT_ANTHROPIC_API_KEY) in .env
+    anthropicApiKey: '',
+    anthropicModel: 'claude-opus-5-5',
+  },
+  app: {
+    head: {
+      title: 'ContextCraft AI',
+      htmlAttrs: { lang: 'en', class: 'dark' },
+      link: [
+        { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+        { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
+        { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Inter+Tight:wght@400;500;600&display=swap' },
+      ],
+    },
+  },
+})
