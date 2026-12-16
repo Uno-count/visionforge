@@ -15,6 +15,14 @@ const colorFields = [
   { key: 'text', label: 'Text' },
   { key: 'accent', label: 'Accent' },
 ] as const
+
+/** Accepts "#e63b2e", "e63b2e" or "#e3e" typed or pasted; anything else reverts to the current colour. */
+function setHex(key: (typeof colorFields)[number]['key'], el: HTMLInputElement, pasted?: string) {
+  const raw = (pasted ?? el.value).trim().replace(/^#/, '')
+  const full = /^[0-9a-f]{3}$/i.test(raw) ? raw.split('').map(ch => ch + ch).join('') : raw
+  if (/^[0-9a-f]{6}$/i.test(full)) form.value.colors[key] = `#${full.toLowerCase()}`
+  el.value = form.value.colors[key]
+}
 const goal = computed({
   get: () => form.value.goal,
   set: (v: unknown) => { form.value.goal = typeof v === 'string' ? v : '' },
@@ -43,10 +51,21 @@ const voice = computed({
         </ToggleGroup>
       </StudioField>
       <div class="flex flex-wrap gap-4">
-        <label v-for="c in colorFields" :key="c.key" class="flex items-center gap-2 text-[13px] text-muted-foreground">
-          <input v-model="form.colors[c.key]" type="color" class="size-11 cursor-pointer rounded-full border bg-transparent p-0.5 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0.5">
-          {{ c.label }}
-        </label>
+        <div v-for="c in colorFields" :key="c.key" class="flex items-center gap-2">
+          <input v-model="form.colors[c.key]" type="color" :aria-label="`${c.label} colour picker`" class="size-11 shrink-0 cursor-pointer rounded-full border bg-transparent p-0.5 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0.5">
+          <label class="flex flex-col text-[12px] text-muted-foreground">
+            {{ c.label }}
+            <input
+              :value="form.colors[c.key]"
+              class="w-[5.5rem] rounded-md border bg-transparent px-2 py-1 font-mono text-[13px] text-foreground uppercase outline-none focus-visible:border-ring"
+              maxlength="7"
+              spellcheck="false"
+              placeholder="#000000"
+              @change="setHex(c.key, ($event.target as HTMLInputElement))"
+              @paste.prevent="setHex(c.key, ($event.target as HTMLInputElement), $event.clipboardData?.getData('text'))"
+            >
+          </label>
+        </div>
       </div>
       <StudioField label="Brand keywords" for="keywords"><Input id="keywords" v-model="form.keywords" class="h-11 text-base" placeholder="e.g. handcrafted, warm, honest" /></StudioField>
     </StudioFormSection>
