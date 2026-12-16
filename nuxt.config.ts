@@ -6,7 +6,14 @@ export default defineNuxtConfig({
   devtools: { enabled: true },
   modules: ['shadcn-nuxt'],
   css: ['~/assets/css/main.css'],
-  vite: { plugins: [tailwindcss()] },
+  vite: {
+    plugins: [tailwindcss()],
+    // Bundle these once at startup. If Vite finds them mid-session it re-bundles and
+    // the open tab can end up with two copies of Vue ("currentRenderingInstance" errors).
+    optimizeDeps: {
+      include: ['@lucide/vue', '@vueuse/core', 'class-variance-authority', 'clsx', 'reka-ui', 'tailwind-merge', 'vue-sonner'],
+    },
+  },
   shadcn: { prefix: '', componentDir: './app/components/ui' },
   runtimeConfig: {
     // Server-only. Set ANTHROPIC_API_KEY (or NUXT_ANTHROPIC_API_KEY) in .env
