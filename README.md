@@ -37,6 +37,12 @@ Files: `server/utils/usageStore.ts` (storage), `server/utils/estimate.ts`, `serv
 
 To move records to a database later, only `usageStore.ts` changes.
 
+## Hashtag check (free)
+
+Under the hashtags, **Check usage** shows how many TikTok and Instagram posts use each tag and labels it: good reach (1K to 5M posts), crowded (over 5M), very small (under 1K) or unused. Results are cached for 24 hours in `.data/`.
+
+The counts come from a small free Python service in `hashtag-service/` that uses the open-source [TikTok-Api](https://github.com/davidteather/TikTok-Api) and [Instaloader](https://github.com/instaloader/instaloader) libraries. They read the platforms' web endpoints unofficially, so TikTok or Instagram can block them at times; a failed lookup just shows "unknown". Setup is in `hashtag-service/README.md`; then set `NUXT_HASHTAG_SERVICE_URL=http://127.0.0.1:8787` in `.env`. To move to a paid provider later, add one in `server/utils/hashtagProvider.ts`.
+
 ## Project layout
 
 ```

@@ -100,9 +100,7 @@ async function savePng() {
         :extra="{ label: 'Copy with hashtags', text: `${caption}\n\n${hashtags.join(' ')}` }"
       />
       <StudioCopyBlock v-if="hashtags.length" title="Hashtags" :text="hashtags.join(' ')">
-        <div class="flex flex-wrap gap-x-2 gap-y-1 text-[13px] text-brand">
-          <span v-for="h in hashtags" :key="h">{{ h }}</span>
-        </div>
+        <StudioHashtags :hashtags="hashtags" />
       </StudioCopyBlock>
       <StudioCopyBlock v-if="creative.description" title="Description" :text="creative.description" />
       <StudioCopyBlock v-if="creative.altText" title="Alt text" :text="creative.altText" />

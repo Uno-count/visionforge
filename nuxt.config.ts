@@ -19,6 +19,8 @@ export default defineNuxtConfig({
     // Server-only. Set ANTHROPIC_API_KEY (or NUXT_ANTHROPIC_API_KEY) in .env
     anthropicApiKey: '',
     anthropicModel: 'claude-opus-5-5',
+    // Free hashtag counts (see hashtag-service/README.md). Empty = feature off.
+    hashtagServiceUrl: '',
   },
   app: {
     head: {
