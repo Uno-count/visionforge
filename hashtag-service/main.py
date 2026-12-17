@@ -55,6 +55,23 @@ class Stat(BaseModel):
     error: str | None = None
 
 
+class TrendsRequest(BaseModel):
+    seeds: list[str] = Field(min_length=1, max_length=5)
+    platforms: list[Platform] = Field(default_factory=lambda: ["tiktok", "instagram"])
+    per_seed: int = Field(default=6, ge=1, le=12)
+
+
+class TrendPost(BaseModel):
+    platform: Platform
+    seed: str
+    caption: str
+    hashtags: list[str] = []
+    views: int | None = None
+    likes: int | None = None
+    sound: str | None = None
+    url: str | None = None
+
+
 def clean(tag: str) -> str:
     return re.sub(r"[^\w]", "", tag.lstrip("#"), flags=re.UNICODE).lower()
 
@@ -116,6 +133,31 @@ class TikTok:
             await self.reset()  # a fresh browser session next time usually recovers
             return Stat(tag=tag, platform="tiktok", error=_short(err))
 
+    async def top_posts(self, seed: str, count: int) -> list[TrendPost]:
+        """Top videos under a hashtag, as TikTok ranks them on its hashtag page."""
+        api = await self.ensure()
+        out: list[TrendPost] = []
+        async for video in api.hashtag(name=seed).videos(count=count):
+            d = video.as_dict or {}
+            stats = d.get("statsV2") or d.get("stats") or {}
+            music = d.get("music") or {}
+            tags = [c.get("title") for c in d.get("challenges") or [] if c.get("title")]
+            tags += [t.get("hashtagName") for t in d.get("textExtra") or [] if t.get("hashtagName")]
+            author = (d.get("author") or {}).get("uniqueId") if isinstance(d.get("author"), dict) else d.get("author")
+            out.append(TrendPost(
+                platform="tiktok",
+                seed=seed,
+                caption=(d.get("desc") or "")[:400],
+                hashtags=list(dict.fromkeys(clean(t) for t in tags if clean(t))),
+                views=_int(stats.get("playCount")),
+                likes=_int(stats.get("diggCount")),
+                sound=" - ".join(x for x in [music.get("title"), music.get("authorName")] if x) or None,
+                url=f"https://www.tiktok.com/@{author}/video/{d.get('id')}" if author and d.get("id") else None,
+            ))
+            if len(out) >= count:
+                break
+        return out
+
     async def close(self) -> None:
         await self.reset()
 
@@ -149,6 +191,35 @@ class Instagram:
             return Stat(tag=tag, platform="instagram", posts=_int(h.mediacount))
         except instaloader.exceptions.QueryReturnedNotFoundException:
             return Stat(tag=tag, platform="instagram", posts=0)
+
+    def _top_posts(self, seed: str, count: int) -> list[TrendPost]:
+        import instaloader
+        from itertools import islice
+
+        loader = self.ensure()
+        h = instaloader.Hashtag.from_name(loader.context, seed)
+        out: list[TrendPost] = []
+        for post in islice(h.get_top_posts(), count):
+            out.append(TrendPost(
+                platform="instagram",
+                seed=seed,
+                caption=(post.caption or "")[:400],
+                hashtags=[clean(t) for t in post.caption_hashtags if clean(t)],
+                views=_int(post.video_view_count) if post.is_video else None,
+                likes=_int(post.likes),
+                url=f"https://www.instagram.com/p/{post.shortcode}/",
+            ))
+        return out
+
+    async def top_posts(self, seed: str, count: int) -> list[TrendPost]:
+        async with self.lock:
+            wait = self.last + IG_DELAY_SECONDS - time.monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait)
+            try:
+                return await asyncio.to_thread(self._top_posts, seed, count)
+            finally:
+                self.last = time.monotonic()
 
     async def lookup(self, tag: str) -> Stat:
         async with self.lock:  # one at a time, spaced out
@@ -214,3 +285,29 @@ async def lookup(req: LookupRequest) -> dict:
             for t in tags:
                 results.append(await instagram.lookup(t))
     return {"results": [r.model_dump() for r in results]}
+
+
+@app.post("/trends")
+async def trends(req: TrendsRequest) -> dict:
+    """Top posts right now under each seed hashtag: captions, hashtags used alongside, sounds, views."""
+    seeds = list(dict.fromkeys(t for t in (clean(t) for t in req.seeds) if t))
+    posts: list[TrendPost] = []
+    errors: list[dict] = []
+    for seed in seeds:
+        if "tiktok" in req.platforms:
+            try:
+                posts += await tiktok.top_posts(seed, req.per_seed)
+            except Exception as err:  # noqa: BLE001
+                log.warning("tiktok trends #%s failed: %s", seed, err)
+                await tiktok.reset()
+                errors.append({"platform": "tiktok", "seed": seed, "error": _short(err)})
+        if "instagram" in req.platforms:
+            if not IG_USERNAME:
+                errors.append({"platform": "instagram", "seed": seed, "error": "Instagram not set up (IG_USERNAME)"})
+                continue
+            try:
+                posts += await instagram.top_posts(seed, req.per_seed)
+            except Exception as err:  # noqa: BLE001
+                log.warning("instagram trends #%s failed: %s", seed, err)
+                errors.append({"platform": "instagram", "seed": seed, "error": _short(err)})
+    return {"posts": [p.model_dump() for p in posts], "errors": errors}

@@ -23,7 +23,30 @@ function directionText(d: GenerateRequest['direction']): string {
   return lines.join('\n')
 }
 
-export function buildUserPrompt(c: ClientContext, photoCount: number, direction: GenerateRequest['direction'] = { angle: 'auto', avoid: [] }): string {
+function trendsText(t: GenerateRequest['trends']): string {
+  const parts: string[] = []
+  if (t.signals.trim()) {
+    parts.push(`<trend_signals>
+${t.signals.trim()}
+</trend_signals>
+These are real top posts for this topic right now. Learn from their hooks, formats and tone, and reuse hashtags from them when they fit. Never copy a caption, and only follow a trend that suits this brand.`)
+  }
+  if (t.webSearch) {
+    parts.push(`Before writing, use web_search (at most 3 searches) to find what is trending right now for this audience and topic: current social formats and memes, seasonal or cultural moments, phrases people use, and trending hashtags in their market. Prefer sources from the last few weeks. Then write the creative using what is relevant.`)
+  }
+  if (parts.length) parts.push('Say in trendNotes which trends you used.')
+  else parts.push('No trend data was provided; leave trendNotes empty.')
+  return parts.join('\n\n')
+}
+
+const SVG_RULES = `backgroundSvg: draw a flat vector illustration for the background that could only belong to this brief.
+- Show motifs from this business, offer, audience, season and culture (for example coffee beans and steam for a café, parol stars and capiz shapes for a Filipino Christmas, waves and boards for a surf school). Not generic blobs.
+- A complete <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000"> element. Start with a full-size rect in the palette bg colour.
+- Use only the palette colours (with opacity if needed). Shapes only: path, circle, ellipse, rect, polygon, polyline, line, g, defs, linearGradient, radialGradient, stop.
+- No text or letters, no logos, no faces, no images, no links, no scripts, no filters. Under 6000 characters.
+- Keep the area where the copy will sit calm and low-contrast: the bottom half for "overlay", the top-left for "poster". It is cropped to fill each format, so keep key motifs near the centre.`
+
+export function buildUserPrompt(c: ClientContext, photoCount: number, direction: GenerateRequest['direction'] = { angle: 'auto', avoid: [] }, trends: GenerateRequest['trends'] = { signals: '', webSearch: false }): string {
   const formats = c.sizes
     .map(k => sizeByKey(k))
     .map(s => `- "${s.key}": ${s.name}, ${s.width}x${s.height}, posted on ${s.platform}`)
@@ -60,8 +83,15 @@ ${formats}
 ${directionText(direction)}
 </direction>
 
+<trends>
+${trendsText(trends)}
+</trends>
+
 Write one caption for each format id above: LinkedIn more professional, X under 260 characters, Stories and TikTok short and hooky, Instagram with line breaks. Keep hashtags out of the captions.
 Choose the layout that suits the photo and the goal: "overlay" (text over a full-bleed photo), "split" (photo and a colour panel), "frame" (photo in a rounded card on the brand colour) or "poster" (giant headline, small photo).
-Choose a backdrop that matches the mood: "glow" (soft light and rings), "mesh" (smooth colour blend), "grid" (geometric tiles), "stripes" (diagonal bands), "dots" (halftone), "waves" (flowing lines) or "burst" (sun rays).
+${SVG_RULES}
+Also choose a fallback backdrop pattern in case the illustration can't be shown: "glow", "mesh", "grid", "stripes", "dots", "waves" or "burst".
+Choose the typeface that fits the brand voice: "modern" (bold geometric), "editorial" (magazine serif), "friendly" (soft rounded), "classic" (elegant high-contrast serif) or "condensed" (tall and loud).
+Every visual choice (palette, layout, illustration, typeface) should follow from the client context, not from a default.
 Write all copy in ${c.language}.`
 }

@@ -1,4 +1,4 @@
-import type { LayoutKey } from '#shared/types/creative'
+import type { LayoutKey, TypefaceKey } from '#shared/types/creative'
 
 export interface Palette { bg: string, ink: string, accent: string }
 export interface RenderInput {
@@ -10,11 +10,24 @@ export interface RenderInput {
   brand: string
   seed: number
   backdrop?: Backdrop
+  typeface?: TypefaceKey
+  /** Claude's background illustration, already loaded. */
+  illustration?: HTMLImageElement | null
   photo?: HTMLImageElement | null
 }
 
 type Ctx = CanvasRenderingContext2D
-const HEAD = 'Unbounded'
+/** Headline typefaces Claude chooses from (all loaded from Google Fonts in nuxt.config). */
+export const TYPEFACES: Record<TypefaceKey, { family: string, weight: number }> = {
+  modern: { family: 'Unbounded', weight: 700 },
+  editorial: { family: 'Fraunces', weight: 700 },
+  friendly: { family: 'Fredoka', weight: 600 },
+  classic: { family: 'Playfair Display', weight: 700 },
+  condensed: { family: 'Anton', weight: 400 },
+}
+// Set per render from the creative's typeface.
+let HEAD = `"${TYPEFACES.modern.family}"`
+let HEAD_W = TYPEFACES.modern.weight
 const BODY = '"Inter Tight"'
 
 export const isHex = (c: unknown): c is string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)
@@ -67,7 +80,7 @@ function wrap(ctx: Ctx, text: string, w: number) {
 function fit(ctx: Ctx, text: string, w: number, maxLines: number, start: number, min: number) {
   let s = start
   for (;;) {
-    ctx.font = `700 ${s}px ${HEAD}`
+    ctx.font = `${HEAD_W} ${s}px ${HEAD}`
     const lines = wrap(ctx, text, w)
     const wide = lines.some(l => ctx.measureText(l).width > w)
     if ((lines.length <= maxLines && !wide) || s <= min) return { size: s, lines }
@@ -88,8 +101,8 @@ function cover(ctx: Ctx, img: HTMLImageElement, x: number, y: number, w: number,
 }
 
 /** Branded abstract backgrounds used when no photo is available. */
-export type Backdrop = 'glow' | 'mesh' | 'grid' | 'stripes' | 'dots' | 'waves' | 'burst'
-const BACKDROP_KEYS: Backdrop[] = ['glow', 'mesh', 'grid', 'stripes', 'dots', 'waves', 'burst']
+export type Backdrop = 'illustration' | 'glow' | 'mesh' | 'grid' | 'stripes' | 'dots' | 'waves' | 'burst'
+const BACKDROP_KEYS: Backdrop[] = ['illustration', 'glow', 'mesh', 'grid', 'stripes', 'dots', 'waves', 'burst']
 
 function blobs(ctx: Ctx, x: number, y: number, w: number, h: number, pal: Palette, R: () => number, n: number, strong: string, soft: string) {
   const m = Math.max(w, h)
@@ -106,7 +119,7 @@ function blobs(ctx: Ctx, x: number, y: number, w: number, h: number, pal: Palett
   }
 }
 
-function art(ctx: Ctx, x: number, y: number, w: number, h: number, pal: Palette, seed: number, style: Backdrop = 'glow') {
+function art(ctx: Ctx, x: number, y: number, w: number, h: number, pal: Palette, seed: number, style: Backdrop = 'glow', illustration: HTMLImageElement | null = null) {
   const R = rng(seed)
   const m = Math.max(w, h)
   ctx.save()
@@ -115,6 +128,12 @@ function art(ctx: Ctx, x: number, y: number, w: number, h: number, pal: Palette,
   ctx.clip()
   ctx.fillStyle = pal.bg
   ctx.fillRect(x, y, w, h)
+  if (style === 'illustration' && illustration) {
+    cover(ctx, illustration, x, y, w, h)
+    ctx.restore()
+    return
+  }
+  if (style === 'illustration') style = 'glow'
 
   switch (style) {
     case 'mesh': {
@@ -255,8 +274,46 @@ function art(ctx: Ctx, x: number, y: number, w: number, h: number, pal: Palette,
   ctx.restore()
 }
 
-export function nextBackdrop(current: Backdrop): Backdrop {
-  return BACKDROP_KEYS[(BACKDROP_KEYS.indexOf(current) + 1) % BACKDROP_KEYS.length]!
+export function nextBackdrop(current: Backdrop, hasIllustration: boolean): Backdrop {
+  const keys = hasIllustration ? BACKDROP_KEYS : BACKDROP_KEYS.filter(k => k !== 'illustration')
+  return keys[(keys.indexOf(current) + 1) % keys.length]!
+}
+
+/**
+ * Keeps only plain vector shapes from Claude's SVG: no scripts, links, images, styles or event
+ * handlers. (An SVG drawn through <img> can't run scripts anyway; this is belt and braces.)
+ */
+const SVG_TAGS = new Set(['svg', 'g', 'defs', 'path', 'circle', 'ellipse', 'rect', 'polygon', 'polyline', 'line', 'lineargradient', 'radialgradient', 'stop', 'clippath'])
+export function sanitizeSvg(raw: string): string | null {
+  if (typeof DOMParser === 'undefined' || !raw.trim().startsWith('<svg')) return null
+  const doc = new DOMParser().parseFromString(raw, 'image/svg+xml')
+  const root = doc.documentElement
+  if (root.nodeName.toLowerCase() !== 'svg' || doc.querySelector('parsererror')) return null
+  for (const el of Array.from(root.querySelectorAll('*'))) {
+    if (!SVG_TAGS.has(el.nodeName.toLowerCase())) { el.remove(); continue }
+    for (const a of Array.from(el.attributes)) {
+      const n = a.name.toLowerCase()
+      if (n.startsWith('on') || n.includes('href') || n === 'style' || /url\(\s*['"]?(?!#)/i.test(a.value)) el.removeAttribute(a.name)
+    }
+  }
+  if (!root.getAttribute('xmlns')) root.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+  if (!root.getAttribute('viewBox')) root.setAttribute('viewBox', '0 0 1000 1000')
+  root.setAttribute('width', '1000')
+  root.setAttribute('height', '1000')
+  root.setAttribute('preserveAspectRatio', 'xMidYMid slice')
+  return new XMLSerializer().serializeToString(root)
+}
+
+/** Loads a sanitized SVG as an image the canvas can draw. */
+export function loadSvgImage(svg: string): Promise<HTMLImageElement | null> {
+  const clean = sanitizeSvg(svg)
+  if (!clean) return Promise.resolve(null)
+  return new Promise((resolve) => {
+    const img = new Image()
+    img.onload = () => resolve(img)
+    img.onerror = () => resolve(null)
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(clean)}`
+  })
 }
 
 interface BlockOpts { headSize?: number, maxLines?: number, subSize?: number, subLines?: number }
@@ -279,7 +336,7 @@ function textBlock(ctx: Ctx, t: { headline?: string, subline?: string, cta?: str
     draw(x: number, y: number) {
       ctx.textBaseline = 'top'
       ctx.fillStyle = ink
-      ctx.font = `700 ${head.size}px ${HEAD}`
+      ctx.font = `${HEAD_W} ${head.size}px ${HEAD}`
       head.lines.forEach((l, i) => ctx.fillText(l, x, y + i * hl))
       y += head.lines.length * hl
       if (sub.length) {
@@ -322,6 +379,9 @@ function brandTag(ctx: Ctx, name: string, x: number, y: number, S: number, ink: 
 export function renderCreative(canvas: HTMLCanvasElement, width: number, height: number, input: RenderInput) {
   canvas.width = width
   canvas.height = height
+  const face = TYPEFACES[input.typeface ?? 'modern'] ?? TYPEFACES.modern
+  HEAD = `"${face.family}"`
+  HEAD_W = face.weight
   const ctx = canvas.getContext('2d')
   if (!ctx) return
   const W = width
@@ -345,7 +405,7 @@ export function renderCreative(canvas: HTMLCanvasElement, width: number, height:
     rrect(ctx, x, y, w, h, r)
     ctx.clip()
     if (photo) cover(ctx, photo, x, y, w, h)
-    else art(ctx, x, y, w, h, pal, input.seed, input.backdrop)
+    else art(ctx, x, y, w, h, pal, input.seed, input.backdrop, input.illustration)
     ctx.restore()
   }
 
@@ -422,10 +482,10 @@ export function renderCreative(canvas: HTMLCanvasElement, width: number, height:
       break
     }
     case 'poster': {
-      art(ctx, 0, 0, W, H, { ...pal, accent: input.backdrop && input.backdrop !== 'glow' ? pal.accent : pal.bg }, input.seed, input.backdrop)
+      art(ctx, 0, 0, W, H, { ...pal, accent: input.backdrop && input.backdrop !== 'glow' ? pal.accent : pal.bg }, input.seed, input.backdrop, input.illustration)
       if (input.backdrop && input.backdrop !== 'glow') {
-        // Keep the giant headline readable over busier patterns.
-        ctx.fillStyle = `${pal.bg}b3`
+        // Keep the giant headline readable over busier backgrounds.
+        ctx.fillStyle = `${pal.bg}${input.backdrop === 'illustration' && input.illustration ? '73' : 'b3'}`
         ctx.fillRect(0, 0, W, H)
       }
       brandTag(ctx, input.brand, pad, pad, S, pal.ink, pal.accent)
@@ -445,7 +505,7 @@ export async function loadCanvasFonts() {
   if (typeof document === 'undefined') return
   try {
     await Promise.all([
-      document.fonts.load(`700 80px ${HEAD}`),
+      ...Object.values(TYPEFACES).map(t => document.fonts.load(`${t.weight} 80px "${t.family}"`)),
       document.fonts.load(`400 30px ${BODY}`),
       document.fonts.load(`600 30px ${BODY}`),
     ])

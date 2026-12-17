@@ -101,6 +101,9 @@ const voice = computed({
         </ToggleGroup>
         <p class="mt-1.5 text-[13px] text-muted-foreground">{{ angleHint }}</p>
       </StudioField>
+      <StudioField label="Current trends">
+        <StudioTrends />
+      </StudioField>
     </StudioFormSection>
 
     <StudioFormSection :step="5" title="Reference photos" :icon="ImagesIcon">

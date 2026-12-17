@@ -2,7 +2,10 @@ import type Anthropic from '@anthropic-ai/sdk'
 import { creativeSchema, generateRequestSchema } from '#shared/types/creative'
 import type { GenerateResponse } from '#shared/types/creative'
 import type { GenerationStatus, GenerationUsage, ModelPrice, ModelUsage } from '#shared/utils/pricing'
-import { formatUsd, modelUsage, resolvePrice, sumTokens, USAGE_VERSION } from '#shared/utils/pricing'
+import { formatUsd, modelUsage, resolvePrice, sumTokens, USAGE_VERSION, WEB_SEARCH_USD } from '#shared/utils/pricing'
+
+/** A web-search turn can pause server-side; resume it at most this many times. */
+const MAX_RESUMES = 3
 
 /**
  * Splits the reply's token usage by the model that produced it. With a server-side
@@ -31,6 +34,22 @@ function usageByModel(message: Anthropic.Beta.BetaMessage, overrides: Record<str
   }, resolvePrice(message.model, overrides))]
 }
 
+/** One row per model across all replies (a resumed turn uses the same model several times). */
+function mergeModels(list: ModelUsage[]): ModelUsage[] {
+  const byKey = new Map<string, ModelUsage>()
+  for (const m of list) {
+    const k = `${m.model}|${m.fallback}`
+    const prev = byKey.get(k)
+    if (!prev) { byKey.set(k, { ...m }); continue }
+    prev.inputTokens += m.inputTokens
+    prev.outputTokens += m.outputTokens
+    prev.cacheReadTokens += m.cacheReadTokens
+    prev.cacheWriteTokens += m.cacheWriteTokens
+    prev.costUsd = prev.costUsd === null || m.costUsd === null ? null : prev.costUsd + m.costUsd
+  }
+  return [...byKey.values()]
+}
+
 export default defineEventHandler(async (event): Promise<GenerateResponse> => {
   const t0 = Date.now()
   const body = await readValidatedBody(event, b => generateRequestSchema.safeParse(b))
@@ -44,8 +63,13 @@ export default defineEventHandler(async (event): Promise<GenerateResponse> => {
   const t1 = Date.now()
 
   /** Builds and stores one usage record, whatever the outcome. */
+  /** Every reply this generation received (more than one when a web-search turn paused and resumed). */
+  const replies: Anthropic.Beta.BetaMessage[] = []
+
   async function record(status: GenerationStatus, error: string | null, message: Anthropic.Beta.BetaMessage | null, t2: number): Promise<GenerationUsage> {
-    const models = message ? usageByModel(message, overrides) : []
+    const models = mergeModels(replies.flatMap(m => usageByModel(m, overrides)))
+    const searches = replies.reduce((n, m) => n + (m.usage.server_tool_use?.web_search_requests ?? 0), 0)
+    const webSearches = { count: searches, costUsd: searches * WEB_SEARCH_USD }
     const usage: GenerationUsage = {
       version: USAGE_VERSION,
       id: crypto.randomUUID(),
@@ -59,9 +83,10 @@ export default defineEventHandler(async (event): Promise<GenerateResponse> => {
       photos: images.length,
       formats: context.sizes.length,
       stages: { prepareMs: t1 - t0, requestMs: t2 - t1, totalMs: Date.now() - t0 },
-      calls: { replied: message ? 1 : 0, failed: message ? 0 : 1 },
+      calls: { replied: replies.length, failed: message ? 0 : 1 },
       models,
-      totals: { ...sumTokens(models), costUsd: models.reduce((n, m) => n + (m.costUsd ?? 0), 0) },
+      totals: { ...sumTokens(models), costUsd: models.reduce((n, m) => n + (m.costUsd ?? 0), 0) + webSearches.costUsd },
+      webSearches,
       incomplete: models.some(m => m.costUsd === null),
       estimate,
     }
@@ -69,7 +94,7 @@ export default defineEventHandler(async (event): Promise<GenerateResponse> => {
     const vsEstimate = estimate?.costUsd ? `, estimated ${formatUsd(estimate.costUsd)}` : ''
     console.info(
       `[generate] ${status} ${formatUsd(usage.totals.costUsd)}${usage.incomplete ? ' (lower bound: unknown price)' : ''}${vsEstimate},`,
-      `${usage.totals.inputTokens} in / ${usage.totals.outputTokens} out tokens,`,
+      `${usage.totals.inputTokens} in / ${usage.totals.outputTokens} out tokens${searches ? `, ${searches} web searches` : ''},`,
       `${models.map(m => m.model).join(' -> ') || model}, ${(usage.stages.totalMs / 1000).toFixed(1)} s`,
     )
     return usage
@@ -77,15 +102,26 @@ export default defineEventHandler(async (event): Promise<GenerateResponse> => {
 
   let message: Anthropic.Beta.BetaMessage & { parsed_output?: unknown }
   try {
-    message = await anthropic(event).beta.messages.parse({
-      model,
-      max_tokens: 16000,
-      // Server-side fallback: if a safety classifier declines, the API retries on a fallback model.
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      output_config: { effort: EFFORT, format: creativeFormat },
-      ...request,
-    })
+    const messages = [...request.messages]
+    let container: string | undefined
+    for (let attempt = 0; ; attempt++) {
+      message = await anthropic(event).beta.messages.parse({
+        model,
+        max_tokens: 16000,
+        // Server-side fallback: if a safety classifier declines, the API retries on a fallback model.
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        output_config: { effort: EFFORT, format: creativeFormat },
+        ...request,
+        messages,
+        ...(container ? { container } : {}),
+      })
+      replies.push(message)
+      container = message.container?.id ?? container
+      // Web search runs server-side; a long turn pauses and is resumed by sending it back unchanged.
+      if (message.stop_reason !== 'pause_turn' || attempt >= MAX_RESUMES) break
+      messages.push({ role: 'assistant', content: message.content })
+    }
   }
   catch (err) {
     // No reply: nothing billed, but the attempt is recorded.
@@ -100,7 +136,7 @@ export default defineEventHandler(async (event): Promise<GenerateResponse> => {
     const usage = await record('refused', 'Claude declined this request.', message, t2)
     throw createError({ statusCode: 422, statusMessage: 'Claude declined this request. Try rewording the brief.', data: { usage } })
   }
-  if (message.stop_reason === 'max_tokens' || !parsed.success) {
+  if (message.stop_reason === 'max_tokens' || message.stop_reason === 'pause_turn' || !parsed.success) {
     const usage = await record('incomplete', 'The reply was cut off or did not match the expected format.', message, t2)
     throw createError({ statusCode: 502, statusMessage: 'The response was incomplete. Please try again.', data: { usage } })
   }

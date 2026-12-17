@@ -28,3 +28,32 @@ export interface HashtagCheckResponse {
   provider: string | null
   results: HashtagStat[]
 }
+
+export interface TrendPost {
+  platform: HashtagPlatform
+  seed: string
+  caption: string
+  hashtags: string[]
+  views: number | null
+  likes: number | null
+  sound: string | null
+  url: string | null
+}
+
+export const trendsRequestSchema = z.object({
+  seeds: z.array(z.string().min(1).max(60)).min(1).max(5),
+})
+
+export interface TrendsResponse {
+  available: boolean
+  seeds: string[]
+  /** The strongest posts, most viewed or liked first. */
+  posts: TrendPost[]
+  /** Hashtags that show up alongside the seeds, most frequent first. */
+  hashtags: { tag: string, count: number }[]
+  sounds: { name: string, count: number }[]
+  /** Compact text handed to Claude as trend signals. */
+  summary: string
+  errors: string[]
+  checkedAt: string | null
+}

@@ -59,3 +59,6 @@ doesn't show counts.
 - `GET /health`
 - `POST /lookup` with `{"tags": ["coffee", "#nochebuena"], "platforms": ["tiktok", "instagram"]}`
   returns `{"results": [{"tag", "platform", "posts", "views", "error"}]}`.
+- `POST /trends` with `{"seeds": ["nochebuena", "bilao"]}` returns the top TikTok videos and Instagram posts
+  under each hashtag (caption, hashtags, views or likes, TikTok sound, link). VisionForge turns these into
+  "trend signals" for the prompt and caches them for 6 hours.

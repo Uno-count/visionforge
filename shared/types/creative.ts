@@ -33,11 +33,18 @@ export const generateRequestSchema = z.object({
     angle: z.string().max(40).default('auto'),
     avoid: z.array(z.string().max(200)).max(12).default([]),
   }).default({ angle: 'auto', avoid: [] }),
+  /** Current-trend inputs: a digest of top posts (free) and/or a live web search by Claude (paid). */
+  trends: z.object({
+    signals: z.string().max(6000).default(''),
+    webSearch: z.boolean().default(false),
+  }).default({ signals: '', webSearch: false }),
 })
 export type GenerateRequest = z.infer<typeof generateRequestSchema>
 
 export const layoutKeys = ['overlay', 'split', 'frame', 'poster'] as const
 export const backdropKeys = ['glow', 'mesh', 'grid', 'stripes', 'dots', 'waves', 'burst'] as const
+export const typefaceKeys = ['modern', 'editorial', 'friendly', 'classic', 'condensed'] as const
+export type TypefaceKey = typeof typefaceKeys[number]
 export type LayoutKey = typeof layoutKeys[number]
 
 /** What Claude returns (structured output). Kept to plain types so it works as a strict JSON schema. */
@@ -55,9 +62,12 @@ export const creativeSchema = z.object({
   imagePrompt: z.string().describe('Detailed prompt a text-to-image model could use to create the hero photo.'),
   palette: z.object({ bg: z.string(), ink: z.string(), accent: z.string() }).describe('Hex colours derived from the brand colours; ink must be readable on bg.'),
   layout: z.enum(layoutKeys),
-  backdrop: z.enum(backdropKeys).describe('Background style drawn when there is no photo, and behind the poster layout.'),
+  backdrop: z.enum(backdropKeys).describe('Fallback pattern style, used if the illustration is missing.'),
+  backgroundSvg: z.string().describe('A flat vector illustration for the background, specific to this brief. Rules are in the prompt.'),
+  typeface: z.enum(typefaceKeys).describe('Headline typeface that fits the brand voice.'),
   photoIndex: z.number().int().nullable().describe('Index of the best reference photo, or null if none were given.'),
   rationale: z.string().describe('One sentence on how the context shaped these choices.'),
+  trendNotes: z.string().describe('One or two sentences on which current trends or signals you used and how, or an empty string if none were given.'),
 })
 export type Creative = z.infer<typeof creativeSchema>
 

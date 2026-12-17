@@ -41,6 +41,9 @@ export const SAMPLE_CREATIVE: Creative = {
   palette: { bg: '#1b1410', ink: '#f4ede4', accent: '#ff6a1f' },
   layout: 'frame',
   backdrop: 'glow',
+  backgroundSvg: '',
+  typeface: 'modern',
   photoIndex: null,
+  trendNotes: '',
   rationale: 'Sample result: a warm, premium launch message built around the blend name, with the accent colour carrying the "ember" idea.',
 }

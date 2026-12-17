@@ -37,6 +37,9 @@ export const MODEL_PRICES: Record<string, ModelPrice> = {
   'claude-haiku-5-5': price(0.1, 0.5, 0.01),
 }
 
+/** Claude's web search tool: $10 per 1,000 searches, plus the tokens of the results it reads. */
+export const WEB_SEARCH_USD = 0.01
+
 export interface ResolvedPrice { prices: ModelPrice, source: PriceSource }
 
 /** Looks a model up in the overrides first, then the built-in table. */
@@ -110,6 +113,8 @@ export interface Estimate {
   calibrationSamples: number
   prices: ModelPrice | null
   priceSource: PriceSource | null
+  /** Assumed live web research, when the request turns it on (searches plus the result tokens Claude reads). */
+  webSearch: { searches: number, extraInputTokens: number, costUsd: number } | null
   /** Null when the model has no known price. */
   costUsd: number | null
 }
@@ -146,6 +151,8 @@ export interface GenerationUsage {
   calls: { replied: number, failed: number }
   models: ModelUsage[]
   totals: TokenCounts & { costUsd: number }
+  /** Web searches Claude ran (billed per search, on top of tokens). Missing on older records. */
+  webSearches?: { count: number, costUsd: number }
   /** A model without a known price answered, so `totals.costUsd` is a lower bound. */
   incomplete: boolean
   /** What was predicted before generating, when an estimate was made for this exact request. */

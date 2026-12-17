@@ -18,7 +18,7 @@ const n = (v: number) => v.toLocaleString('en-US')
           ≈ {{ estimate.estimate.costUsd === null ? 'unknown' : formatUsd(estimate.estimate.costUsd) }}
         </span>
         <span class="text-muted-foreground">
-          {{ n(estimate.estimate.inputTokens) }} input tokens counted + ~{{ n(estimate.estimate.outputTokens) }} output assumed
+          {{ n(estimate.estimate.inputTokens) }} input tokens counted + ~{{ n(estimate.estimate.outputTokens) }} output assumed<template v-if="estimate.estimate.webSearch"> + ~{{ estimate.estimate.webSearch.searches }} web searches</template>
           <template v-if="estimate.estimate.calibrationSamples >= 3"> (×{{ estimate.estimate.calibration.toFixed(2) }} from your last {{ estimate.estimate.calibrationSamples }} runs)</template>
         </span>
       </template>

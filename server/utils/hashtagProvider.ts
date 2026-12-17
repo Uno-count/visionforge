@@ -1,4 +1,4 @@
-import type { HashtagPlatform } from '#shared/types/hashtags'
+import type { HashtagPlatform, TrendPost } from '#shared/types/hashtags'
 
 export interface RawHashtagStat {
   tag: string
@@ -12,6 +12,8 @@ export interface RawHashtagStat {
 export interface HashtagProvider {
   name: string
   lookup(tags: string[], platforms: HashtagPlatform[]): Promise<RawHashtagStat[]>
+  /** Top posts right now under each seed hashtag. */
+  trends(seeds: string[]): Promise<{ posts: TrendPost[], errors: { platform: string, seed: string, error: string }[] }>
 }
 
 /** The free Python service in /hashtag-service (TikTok-Api + Instaloader). */
@@ -27,6 +29,9 @@ export function sidecarProvider(baseUrl: string): HashtagProvider {
         timeout: 120_000,
       })
       return res.results
+    },
+    async trends(seeds) {
+      return await $fetch('/trends', { baseURL: baseUrl, method: 'POST', body: { seeds, per_seed: 6 }, timeout: 180_000 })
     },
   }
 }

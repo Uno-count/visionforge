@@ -10,7 +10,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
-const { form, creative, layout, backdrop, activeSize, seed, heroPhoto, photos, loading, orderedSizes, nextVariation, generate, estimate } = useStudio()
+const { form, creative, layout, backdrop, illustration, activeSize, seed, heroPhoto, photos, loading, orderedSizes, nextVariation, generate, estimate } = useStudio()
 const newCopyTitle = computed(() => estimate.value?.estimate.costUsd != null ? `Writes a new take with Claude, about ${formatUsd(estimate.value.estimate.costUsd)}` : 'Writes a new take with Claude')
 const canvas = ref<HTMLCanvasElement>()
 const size = computed(() => sizeByKey(activeSize.value))
@@ -25,7 +25,7 @@ const hashtags = computed(() => creative.value.hashtags.map(h => `#${h.replace(/
 
 function inputFor(): RenderInput {
   const c = creative.value
-  return { headline: c.headline, subline: c.subline, cta: c.cta, palette: c.palette, layout: layout.value, brand: form.value.business.trim(), seed: seed.value, backdrop: backdrop.value, photo: heroPhoto.value }
+  return { headline: c.headline, subline: c.subline, cta: c.cta, palette: c.palette, layout: layout.value, brand: form.value.business.trim(), seed: seed.value, backdrop: backdrop.value, typeface: c.typeface, illustration: illustration.value, photo: heroPhoto.value }
 }
 
 async function draw() {
@@ -36,7 +36,7 @@ async function draw() {
 }
 
 onMounted(draw)
-watchDebounced([creative, layout, backdrop, activeSize, seed, heroPhoto, photos, () => form.value.business], draw, { deep: true, debounce: 60 })
+watchDebounced([creative, layout, backdrop, illustration, activeSize, seed, heroPhoto, photos, () => form.value.business], draw, { deep: true, debounce: 60 })
 
 const layoutModel = computed({
   get: () => layout.value,
@@ -83,6 +83,7 @@ async function savePng() {
       </ToggleGroup>
       <div class="flex flex-wrap gap-2">
         <NativeSelect v-model="backdrop" aria-label="Background" class="h-10 w-32 rounded-full text-[13px]">
+          <NativeSelectOption v-if="illustration" value="illustration">Illustration</NativeSelectOption>
           <NativeSelectOption v-for="b in BACKDROPS" :key="b.key" :value="b.key">{{ b.name }}</NativeSelectOption>
         </NativeSelect>
         <Button variant="outline" class="h-10 rounded-full" title="Free: changes layout, background and pattern" @click="nextVariation"><RefreshCwIcon /> Shuffle look</Button>
@@ -114,5 +115,6 @@ async function savePng() {
       <StudioCopyBlock v-if="creative.imagePrompt" title="Image prompt" :text="creative.imagePrompt" />
     </div>
     <p class="mt-3 text-[13px] text-muted-foreground">{{ creative.rationale }}</p>
+    <p v-if="creative.trendNotes" class="mt-1.5 flex gap-1.5 text-[13px] text-muted-foreground"><span class="text-brand">Trends:</span> {{ creative.trendNotes }}</p>
   </aside>
 </template>

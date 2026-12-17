@@ -11,17 +11,21 @@ export const creativeFormat = betaZodOutputFormat(creativeSchema)
 export const EFFORT = 'medium' as const
 
 /** The parts of the Messages request that both token counting and generation send. */
-export function buildRequest({ context, images, direction }: GenerateRequest) {
+/** Claude's server-side web search, used when the brief asks for live trend research. */
+export const WEB_SEARCH_TOOL = { type: 'web_search_20260318' as const, name: 'web_search' as const, max_uses: 3 }
+
+export function buildRequest({ context, images, direction, trends }: GenerateRequest) {
   const content: Anthropic.Beta.BetaContentBlockParam[] = [
     ...images.map(img => ({
       type: 'image' as const,
       source: { type: 'base64' as const, media_type: img.mediaType, data: img.data },
     })),
-    { type: 'text', text: buildUserPrompt(context, images.length, direction) },
+    { type: 'text', text: buildUserPrompt(context, images.length, direction, trends) },
   ]
   return {
     system: SYSTEM_PROMPT,
-    messages: [{ role: 'user' as const, content }],
+    messages: [{ role: 'user' as const, content }] as Anthropic.Beta.BetaMessageParam[],
+    ...(trends.webSearch ? { tools: [WEB_SEARCH_TOOL] } : {}),
   }
 }
 
