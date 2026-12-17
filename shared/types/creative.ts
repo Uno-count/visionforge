@@ -17,7 +17,7 @@ export const clientContextSchema = z.object({
   cta: z.string().max(60).default(''),
   language: z.string().max(40).default('English'),
   avoid: z.string().max(1000).default(''),
-  sizes: z.array(z.string()).min(1).max(9),
+  sizes: z.array(z.string()).min(1).max(12),
 })
 export type ClientContext = z.infer<typeof clientContextSchema>
 

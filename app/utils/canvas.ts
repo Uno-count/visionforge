@@ -362,6 +362,19 @@ function textBlock(ctx: Ctx, t: { headline?: string, subline?: string, cta?: str
   }
 }
 
+/** A text block shrunk (headline first, then fewer subline lines) until it fits maxH. */
+function fittedBlock(ctx: Ctx, t: { headline?: string, subline?: string, cta?: string }, w: number, S: number, ink: string, accent: string, o: BlockOpts, maxH: number) {
+  const opts = { ...o }
+  let b = textBlock(ctx, t, w, S, ink, accent, opts)
+  while (b.h > maxH) {
+    if ((opts.headSize ?? 96) > 44) opts.headSize = (opts.headSize ?? 96) * 0.9
+    else if ((opts.subLines ?? 3) > 1) opts.subLines = (opts.subLines ?? 3) - 1
+    else break
+    b = textBlock(ctx, t, w, S, ink, accent, opts)
+  }
+  return b
+}
+
 function brandTag(ctx: Ctx, name: string, x: number, y: number, S: number, ink: string, accent: string) {
   if (!name) return
   ctx.textBaseline = 'middle'
@@ -420,7 +433,7 @@ export function renderCreative(canvas: HTMLCanvasElement, width: number, height:
       g.addColorStop(1, 'rgba(0,0,0,.82)')
       ctx.fillStyle = g
       ctx.fillRect(0, 0, W, H)
-      const b = textBlock(ctx, t, landscape ? W * 0.62 : W - 2 * pad, S, '#ffffff', pal.accent, { headSize: tall ? 118 : 100 })
+      const b = fittedBlock(ctx, t, landscape ? W * 0.62 : W - 2 * pad, S, '#ffffff', pal.accent, { headSize: tall ? 118 : 100 }, H - 3 * pad)
       b.draw(pad, H - pad - b.h)
       brandTag(ctx, input.brand, pad, pad, S, '#ffffff', pal.accent)
       break
@@ -429,14 +442,14 @@ export function renderCreative(canvas: HTMLCanvasElement, width: number, height:
       if (landscape) {
         const px = W * 0.5
         visual(0, 0, px, H, 0)
-        const b = textBlock(ctx, t, W - px - 2 * pad, S, pal.ink, pal.accent, { headSize: 80, maxLines: 4 })
+        const b = fittedBlock(ctx, t, W - px - 2 * pad, S, pal.ink, pal.accent, { headSize: 80, maxLines: 4 }, H - 3 * pad)
         brandTag(ctx, input.brand, px + pad, pad, S, pal.ink, pal.accent)
         b.draw(px + pad, Math.max(pad * 2, (H - b.h) / 2 + pad * 0.4))
       }
       else {
         const ph = H * (tall ? 0.56 : 0.54)
         visual(0, 0, W, ph, 0)
-        const b = textBlock(ctx, t, W - 2 * pad, S, pal.ink, pal.accent, { headSize: tall ? 104 : 84, subLines: 2 })
+        const b = fittedBlock(ctx, t, W - 2 * pad, S, pal.ink, pal.accent, { headSize: tall ? 104 : 84, subLines: 2 }, H - ph - pad * 1.6)
         b.draw(pad, ph + Math.max(pad * 0.8, (H - ph - b.h) / 2))
         brandTag(ctx, input.brand, pad, pad, S, '#ffffff', pal.accent)
       }
@@ -450,7 +463,7 @@ export function renderCreative(canvas: HTMLCanvasElement, width: number, height:
         cy = pad
         cw = W - cx - pad
         chh = H - 2 * pad
-        const b = textBlock(ctx, t, cx - 2 * pad, S, pal.ink, pal.accent, { headSize: 76, maxLines: 4 })
+        const b = fittedBlock(ctx, t, cx - 2 * pad, S, pal.ink, pal.accent, { headSize: 76, maxLines: 4 }, H - 3 * pad)
         b.draw(pad, Math.max(pad * 2, (H - b.h) / 2 + pad * 0.3))
       }
       else {
@@ -458,7 +471,7 @@ export function renderCreative(canvas: HTMLCanvasElement, width: number, height:
         cy = pad * 2
         cw = W - 2 * pad
         chh = (H - cy) * (tall ? 0.56 : 0.5)
-        const b = textBlock(ctx, t, W - 2 * pad, S, pal.ink, pal.accent, { headSize: tall ? 100 : 80, subLines: 2 })
+        const b = fittedBlock(ctx, t, W - 2 * pad, S, pal.ink, pal.accent, { headSize: tall ? 100 : 80, subLines: 2 }, H - cy - chh - pad * 1.4)
         b.draw(pad, cy + chh + Math.max(pad * 0.7, (H - cy - chh - b.h) / 2))
       }
       visual(cx, cy, cw, chh, 44 * S)
@@ -489,12 +502,30 @@ export function renderCreative(canvas: HTMLCanvasElement, width: number, height:
         ctx.fillRect(0, 0, W, H)
       }
       brandTag(ctx, input.brand, pad, pad, S, pal.ink, pal.accent)
-      const cs = landscape ? H * 0.62 : Math.min(W, H) * 0.44
+      // Three zones that never overlap: headline on top, then the photo (bottom right)
+      // with the subline and button beside it. The headline shrinks to fit its zone.
+      const cs = landscape ? H * 0.5 : Math.min(W, H) * (tall ? 0.46 : 0.4)
       const cx = W - pad - cs
       const cy = H - pad - cs
-      textBlock(ctx, { headline: t.headline }, W - 2 * pad, S, pal.ink, pal.accent, { headSize: landscape ? 120 : 170, maxLines: landscape ? 2 : 4 }).draw(pad, pad * 2)
+      const headTop = pad * 2.2
+      const gap = 36 * S
+      const headW = W - 2 * pad
+      const maxLines = landscape ? 2 : 4
+      let size = (landscape ? 120 : 170)
+      let head = textBlock(ctx, { headline: t.headline }, headW, S, pal.ink, pal.accent, { headSize: size, maxLines })
+      while (headTop + head.h > cy - gap && size > 40) {
+        size *= 0.9
+        head = textBlock(ctx, { headline: t.headline }, headW, S, pal.ink, pal.accent, { headSize: size, maxLines })
+      }
+      head.draw(pad, headTop)
       visual(cx, cy, cs, cs, cs * 0.14)
-      const sb = textBlock(ctx, { subline: t.subline, cta: t.cta }, Math.max(200 * S, cx - 2 * pad), S, pal.ink, pal.accent, { subSize: 30, subLines: 4 })
+      const sideW = Math.max(200 * S, cx - 2 * pad)
+      let subLines = 4
+      let sb = textBlock(ctx, { subline: t.subline, cta: t.cta }, sideW, S, pal.ink, pal.accent, { subSize: 30, subLines })
+      while (sb.h > cs && subLines > 1) {
+        subLines--
+        sb = textBlock(ctx, { subline: t.subline, cta: t.cta }, sideW, S, pal.ink, pal.accent, { subSize: 30, subLines })
+      }
       sb.draw(pad, H - pad - sb.h)
       break
     }
