@@ -1,5 +1,5 @@
 import type Anthropic from '@anthropic-ai/sdk'
-import { creativeSchema, generateRequestSchema } from '#shared/types/creative'
+import { creativeOutputSchema, generateRequestSchema, parseCompositions } from '#shared/types/creative'
 import type { GenerateResponse } from '#shared/types/creative'
 import type { GenerationStatus, GenerationUsage, ModelPrice, ModelUsage } from '#shared/utils/pricing'
 import { formatUsd, modelUsage, resolvePrice, sumTokens, USAGE_VERSION, WEB_SEARCH_USD } from '#shared/utils/pricing'
@@ -131,7 +131,7 @@ export default defineEventHandler(async (event): Promise<GenerateResponse> => {
   }
 
   const t2 = Date.now()
-  const parsed = creativeSchema.safeParse(message.parsed_output)
+  const parsed = creativeOutputSchema.safeParse(message.parsed_output)
   if (message.stop_reason === 'refusal') {
     const usage = await record('refused', 'Claude declined this request.', message, t2)
     throw createError({ statusCode: 422, statusMessage: 'Claude declined this request. Try rewording the brief.', data: { usage } })
@@ -142,5 +142,7 @@ export default defineEventHandler(async (event): Promise<GenerateResponse> => {
   }
 
   const usage = await record('ok', null, message, t2)
-  return { creative: parsed.data, usage, budget: await currentBudget() }
+  const compositions = parseCompositions(parsed.data.compositions)
+  if (!compositions.length) console.warn('[generate] no valid compositions; the preview will use the template layout')
+  return { creative: { ...parsed.data, compositions }, usage, budget: await currentBudget() }
 })

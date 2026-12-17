@@ -1,11 +1,11 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod'
-import { creativeSchema } from '#shared/types/creative'
+import { creativeOutputSchema } from '#shared/types/creative'
 import type { GenerateRequest } from '#shared/types/creative'
 import { buildUserPrompt, SYSTEM_PROMPT } from './prompt'
 
 /** Structured output: Claude's reply must match the creative schema. */
-export const creativeFormat = betaZodOutputFormat(creativeSchema)
+export const creativeFormat = betaZodOutputFormat(creativeOutputSchema)
 
 /** Settings shared by counting and generating. */
 export const EFFORT = 'medium' as const

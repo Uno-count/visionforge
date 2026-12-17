@@ -125,6 +125,33 @@ export const creativeSchema = z.object({
 })
 export type Creative = z.infer<typeof creativeSchema>
 
+/**
+ * What Claude is asked to return. The compositions are nested and numeric enough to make the
+ * structured-output grammar too large, so Claude writes them as a JSON string (format in the
+ * prompt) and the server validates each one with `compositionSchema`.
+ */
+export const creativeOutputSchema = creativeSchema.extend({
+  compositions: z.string().describe('A JSON array of compositions, one per canvas shape. The exact format is in the prompt.'),
+})
+
+/** Parses Claude's compositions string, keeping only the compositions that validate. */
+export function parseCompositions(raw: string): Composition[] {
+  let data: unknown
+  try {
+    data = JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/g, ''))
+  }
+  catch {
+    return []
+  }
+  const list = Array.isArray(data) ? data : (data && typeof data === 'object' && Array.isArray((data as { compositions?: unknown }).compositions) ? (data as { compositions: unknown[] }).compositions : [])
+  const out: Composition[] = []
+  for (const item of list) {
+    const r = compositionSchema.safeParse(item)
+    if (r.success && !out.some(c => c.aspect === r.data.aspect)) out.push(r.data)
+  }
+  return out
+}
+
 /** What `POST /api/generate` returns: the creative and what it cost. */
 export interface GenerateResponse {
   creative: Creative
