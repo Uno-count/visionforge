@@ -1,4 +1,0 @@
-TikTokApi>=7.3,<8
-instaloader>=4.16,<5
-fastapi>=0.115
-uvicorn>=0.30

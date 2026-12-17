@@ -24,19 +24,9 @@ function directionText(d: GenerateRequest['direction']): string {
 }
 
 function trendsText(t: GenerateRequest['trends']): string {
-  const parts: string[] = []
-  if (t.signals.trim()) {
-    parts.push(`<trend_signals>
-${t.signals.trim()}
-</trend_signals>
-These are real top posts for this topic right now. Learn from their hooks, formats and tone, and reuse hashtags from them when they fit. Never copy a caption, and only follow a trend that suits this brand.`)
-  }
-  if (t.webSearch) {
-    parts.push(`Before writing, use web_search (at most 3 searches) to find what is trending right now for this audience and topic: current social formats and memes, seasonal or cultural moments, phrases people use, and trending hashtags in their market. Prefer sources from the last few weeks. Then write the creative using what is relevant.`)
-  }
-  if (parts.length) parts.push('Say in trendNotes which trends you used.')
-  else parts.push('No trend data was provided; leave trendNotes empty.')
-  return parts.join('\n\n')
+  if (!t.webSearch) return 'No trend research was requested; leave trendNotes empty.'
+  return `Before writing, use web_search (at most 3 searches) to find what is trending right now for this audience and topic in their market: current social formats and memes, seasonal or cultural moments, phrases people use, and hashtags that are actively used on Instagram and TikTok. Prefer sources from the last few weeks.
+Then write the creative using what is relevant to this brand. Prefer hashtags you saw in active use over made-up ones, mixing a few broad tags with specific local or niche ones. Say in trendNotes which trends and hashtags you used and why.`
 }
 
 const SVG_RULES = `backgroundSvg: draw a flat vector illustration for the background that could only belong to this brief.
@@ -46,7 +36,7 @@ const SVG_RULES = `backgroundSvg: draw a flat vector illustration for the backgr
 - No text or letters, no logos, no faces, no images, no links, no scripts, no filters. Under 6000 characters.
 - Keep the area where the copy will sit calm and low-contrast: the bottom half for "overlay", the top-left for "poster". It is cropped to fill each format, so keep key motifs near the centre.`
 
-export function buildUserPrompt(c: ClientContext, photoCount: number, direction: GenerateRequest['direction'] = { angle: 'auto', avoid: [] }, trends: GenerateRequest['trends'] = { signals: '', webSearch: false }): string {
+export function buildUserPrompt(c: ClientContext, photoCount: number, direction: GenerateRequest['direction'] = { angle: 'auto', avoid: [] }, trends: GenerateRequest['trends'] = { webSearch: false }): string {
   const formats = c.sizes
     .map(k => sizeByKey(k))
     .map(s => `- "${s.key}": ${s.name}, ${s.width}x${s.height}, posted on ${s.platform}`)

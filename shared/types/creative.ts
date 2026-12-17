@@ -33,11 +33,10 @@ export const generateRequestSchema = z.object({
     angle: z.string().max(40).default('auto'),
     avoid: z.array(z.string().max(200)).max(12).default([]),
   }).default({ angle: 'auto', avoid: [] }),
-  /** Current-trend inputs: a digest of top posts (free) and/or a live web search by Claude (paid). */
+  /** Live trend research: Claude's web search runs before writing (paid per search). */
   trends: z.object({
-    signals: z.string().max(6000).default(''),
     webSearch: z.boolean().default(false),
-  }).default({ signals: '', webSearch: false }),
+  }).default({ webSearch: false }),
 })
 export type GenerateRequest = z.infer<typeof generateRequestSchema>
 
