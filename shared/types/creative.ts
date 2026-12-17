@@ -9,6 +9,8 @@ export const clientContextSchema = z.object({
   about: z.string().max(2000).default(''),
   offer: z.string().max(2000).default(''),
   voice: z.array(z.string().max(40)).max(12).default([]),
+  /** false: Claude picks the palette from the photos and content; `colors` is ignored. */
+  brandColors: z.boolean().default(false),
   colors: z.object({ base: hex, text: hex, accent: hex }),
   keywords: z.string().max(500).default(''),
   audience: z.string().max(2000).default(''),
@@ -59,7 +61,7 @@ export const creativeSchema = z.object({
   hashtags: z.array(z.string()).describe('6 to 10 hashtags, each starting with #.'),
   altText: z.string().describe('Alt text for the finished image, at most 30 words.'),
   imagePrompt: z.string().describe('Detailed prompt a text-to-image model could use to create the hero photo.'),
-  palette: z.object({ bg: z.string(), ink: z.string(), accent: z.string() }).describe('Hex colours derived from the brand colours; ink must be readable on bg.'),
+  palette: z.object({ bg: z.string(), ink: z.string(), accent: z.string() }).describe('Hex colours (#rrggbb) for background, text and accent; ink must be readable on bg. Rules are in the prompt.'),
   layout: z.enum(layoutKeys),
   backdrop: z.enum(backdropKeys).describe('Fallback pattern style, used if the illustration is missing.'),
   backgroundSvg: z.string().describe('A flat vector illustration for the background, specific to this brief. Rules are in the prompt.'),

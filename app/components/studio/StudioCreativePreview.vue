@@ -10,7 +10,9 @@ import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
-const { form, creative, layout, backdrop, illustration, activeSize, seed, heroPhoto, photos, loading, orderedSizes, nextVariation, generate, estimate } = useStudio()
+const { form, creative, layout, backdrop, illustration, originalPalette, activeSize, seed, heroPhoto, photos, loading, orderedSizes, nextVariation, generate, estimate } = useStudio()
+const paletteEdited = computed(() => (['bg', 'ink', 'accent'] as const).some(k => creative.value.palette[k] !== originalPalette.value[k]))
+function resetPalette() { creative.value.palette = { ...originalPalette.value } }
 const newCopyTitle = computed(() => estimate.value?.estimate.costUsd != null ? `Writes a new take with Claude, about ${formatUsd(estimate.value.estimate.costUsd)}` : 'Writes a new take with Claude')
 const canvas = ref<HTMLCanvasElement>()
 const size = computed(() => sizeByKey(activeSize.value))
@@ -90,6 +92,14 @@ async function savePng() {
         <Button variant="outline" class="h-10 rounded-full" :disabled="loading" :title="newCopyTitle" @click="generate"><Spinner v-if="loading" /><PenLineIcon v-else /> New copy</Button>
         <Button class="h-10 rounded-full font-semibold" @click="savePng"><DownloadIcon /> Save PNG</Button>
       </div>
+    </div>
+
+    <div class="mt-3 flex flex-wrap items-end gap-x-4 gap-y-2 rounded-2xl border p-3">
+      <span class="w-full text-[13px] font-semibold text-muted-foreground">Colours <span class="font-normal">{{ paletteEdited ? '(edited)' : '(picked by Claude)' }}</span></span>
+      <StudioColorInput v-model="creative.palette.bg" label="Background" size="sm" />
+      <StudioColorInput v-model="creative.palette.ink" label="Text" size="sm" />
+      <StudioColorInput v-model="creative.palette.accent" label="Accent" size="sm" />
+      <Button v-if="paletteEdited" variant="ghost" size="sm" class="rounded-full" @click="resetPalette">Reset</Button>
     </div>
 
     <div class="mt-3 grid gap-2 sm:grid-cols-[1.3fr_1.6fr_.8fr]">

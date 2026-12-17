@@ -26,13 +26,16 @@ export const useStudio = createGlobalState(() => {
   const isSample = ref(true)
   const layout = ref<LayoutKey>(SAMPLE_CREATIVE.layout)
   const backdrop = ref<Backdrop>(SAMPLE_CREATIVE.backdrop)
+  /** The palette Claude chose, so edits in the preview can be reset. */
+  const originalPalette = ref({ ...SAMPLE_CREATIVE.palette })
   /** Claude's background illustration for the current creative, loaded as an image. */
   const illustration = shallowRef<HTMLImageElement | null>(null)
   if (import.meta.client) {
-    watch(() => creative.value.backgroundSvg, async (svg) => {
-      illustration.value = svg ? await loadSvgImage(svg) : null
+    // The illustration uses Claude's palette; recolour it when the palette is edited.
+    watchDebounced([() => creative.value.backgroundSvg, () => ({ ...creative.value.palette })], async ([svg]) => {
+      illustration.value = svg ? await loadSvgImage(recolorSvg(svg, originalPalette.value, creative.value.palette)) : null
       if (!illustration.value && backdrop.value === 'illustration') backdrop.value = creative.value.backdrop
-    }, { immediate: true })
+    }, { immediate: true, debounce: 80 })
   }
   /** The idea to build the next creative around. */
   const angle = ref<AngleKey>('auto')
@@ -163,6 +166,15 @@ export const useStudio = createGlobalState(() => {
 
       const { creative: result } = await $fetch<GenerateResponse>('/api/generate', { method: 'POST', body })
 
+      // Normalise to #rrggbb so the colour inputs can show it; keep a copy for "Reset".
+      const hex6 = (c: string, f: string) => {
+        const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c.trim())
+        if (!m) return f
+        const h = m[1]!.length === 3 ? m[1]!.split('').map(x => x + x).join('') : m[1]!
+        return `#${h.toLowerCase()}`
+      }
+      result.palette = { bg: hex6(result.palette.bg, '#141416'), ink: hex6(result.palette.ink, '#f2efe9'), accent: hex6(result.palette.accent, '#ff5a1f') }
+      originalPalette.value = { ...result.palette }
       creative.value = result
       isSample.value = false
       layout.value = result.layout
@@ -186,7 +198,7 @@ export const useStudio = createGlobalState(() => {
   }
 
   return {
-    form, photos, heroIndex, heroPhoto, creative, isSample, layout, backdrop, illustration, angle, history, activeSize, seed,
+    form, photos, heroIndex, heroPhoto, creative, isSample, layout, backdrop, illustration, originalPalette, angle, history, activeSize, seed,
     webSearch,
     loading, status, error, orderedSizes, maxPhotos: MAX_PHOTOS,
     estimate, estimating, estimateError, refreshEstimate,

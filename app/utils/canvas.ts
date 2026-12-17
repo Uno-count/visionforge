@@ -304,6 +304,21 @@ export function sanitizeSvg(raw: string): string | null {
   return new XMLSerializer().serializeToString(root)
 }
 
+/** Swaps each colour of `from` for the matching colour of `to` in an SVG (hex, any case). */
+export function recolorSvg(svg: string, from: Palette, to: Palette): string {
+  let out = svg
+  const marks: [string, string][] = []
+  ;(['bg', 'ink', 'accent'] as const).forEach((k, i) => {
+    if (from[k].toLowerCase() === to[k].toLowerCase()) return
+    // Two passes through placeholders, so swapping two colours doesn't chain.
+    const mark = `__VF${i}__`
+    out = out.replace(new RegExp(from[k].replace('#', '#?'), 'gi'), m => (m.startsWith('#') ? '#' : '') + mark)
+    marks.push([mark, to[k].replace('#', '')])
+  })
+  for (const [mark, hex] of marks) out = out.split(mark).join(hex)
+  return out
+}
+
 /** Loads a sanitized SVG as an image the canvas can draw. */
 export function loadSvgImage(svg: string): Promise<HTMLImageElement | null> {
   const clean = sanitizeSvg(svg)

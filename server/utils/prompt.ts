@@ -56,7 +56,7 @@ Industry: ${or(c.industry)}
 What they do: ${or(c.about)}
 Offer or topic: ${or(c.offer)}
 Brand voice: ${or(c.voice.join(', '))}
-Brand colours: base ${c.colors.base}, text ${c.colors.text}, accent ${c.colors.accent}
+Brand colours: ${c.brandColors ? `base ${c.colors.base}, text ${c.colors.text}, accent ${c.colors.accent}` : '(none fixed)'}
 Brand keywords: ${or(c.keywords, '(none)')}
 Audience: ${or(c.audience)}
 Goal: ${or(c.goal)}
@@ -78,10 +78,15 @@ ${trendsText(trends)}
 </trends>
 
 Write one caption for each format id above: LinkedIn more professional, X under 260 characters, Stories and TikTok short and hooky, Instagram with line breaks. Keep hashtags out of the captions.
-Choose the layout that suits the photo and the goal: "overlay" (text over a full-bleed photo), "split" (photo and a colour panel), "frame" (photo in a rounded card on the brand colour) or "poster" (giant headline, small photo).
+Choose the layout that suits the photo and the goal: "overlay" (text over a full-bleed photo), "split" (photo and a colour panel), "frame" (photo in a rounded card on the background colour) or "poster" (giant headline, small photo).
 ${SVG_RULES}
 Also choose a fallback backdrop pattern in case the illustration can't be shown: "glow", "mesh", "grid", "stripes", "dots", "waves" or "burst".
 Choose the typeface that fits the brand voice: "modern" (bold geometric), "editorial" (magazine serif), "friendly" (soft rounded), "classic" (elegant high-contrast serif) or "condensed" (tall and loud).
+Palette: ${c.brandColors
+    ? 'build it from the brand colours above, adjusting shades only as needed so it works with the chosen photo and stays readable.'
+    : photoCount
+      ? 'there are no fixed brand colours, so take it from the photos (pick bg and accent from tones actually in the hero photo) and the mood of the offer, season and audience.'
+      : 'there are no fixed brand colours, so choose one that fits the business, offer, season, culture and audience. Avoid defaulting to dark backgrounds with orange.'}
 Every visual choice (palette, layout, illustration, typeface) should follow from the client context, not from a default.
 Write all copy in ${c.language}.`
 }

@@ -7,6 +7,7 @@ export const SAMPLE_CONTEXT: ClientContext = {
   about: 'Small-batch roaster with one café. Beans sourced directly from farms, roasted every Tuesday, sold in-store and online.',
   offer: 'Launch of our holiday blend "Midnight Ember": dark chocolate and orange peel notes. Available this week in-store and online.',
   voice: ['Warm', 'Premium'],
+  brandColors: true,
   colors: { base: '#1b1410', text: '#f4ede4', accent: '#ff6a1f' },
   keywords: 'handcrafted, cozy, honest, slow mornings',
   audience: 'Young professionals 22 to 35 who work from cafés and care where their coffee comes from.',
@@ -20,6 +21,7 @@ export const SAMPLE_CONTEXT: ClientContext = {
 
 export const EMPTY_CONTEXT: ClientContext = {
   business: '', industry: '', about: '', offer: '', voice: [],
+  brandColors: false,
   colors: { base: '#141416', text: '#f2efe9', accent: '#ff5a1f' },
   keywords: '', audience: '', goal: '', brief: '', cta: '', language: 'English', avoid: '',
   sizes: ['ig-square'],
