@@ -1,5 +1,5 @@
 import type { ClientContext, GenerateRequest } from '#shared/types/creative'
-import { ANGLES, sizeByKey } from '#shared/utils/sizes'
+import { ANGLES, aspectOf, sizeByKey } from '#shared/utils/sizes'
 
 export const SYSTEM_PROMPT = `You are VisionForge, a senior creative director and social media copywriter.
 You turn a client's business context, brand, audience and creative brief into one on-brand social media creative.
@@ -35,6 +35,20 @@ const SVG_RULES = `backgroundSvg: draw a flat vector illustration for the backgr
 - Use only the palette colours (with opacity if needed). Shapes only: path, circle, ellipse, rect, polygon, polyline, line, g, defs, linearGradient, radialGradient, stop.
 - No text or letters, no logos, no faces, no images, no links, no scripts, no filters. Under 6000 characters.
 - Keep the area where the copy will sit calm and low-contrast: the bottom half for "overlay", the top-left for "poster". It is cropped to fill each format, so keep key motifs near the centre.`
+
+function compositionRules(c: ClientContext, photoCount: number): string {
+  const shapes = [...new Set(c.sizes.map(k => sizeByKey(k)).map(s => aspectOf(s.width, s.height)))]
+  const names = { square: 'square (1:1 and 4:5)', tall: 'tall (9:16 and 2:3)', wide: 'wide (16:9 and 1.91:1)' }
+  return `compositions: you are the art director. Compose the creative yourself, one composition for each of these canvas shapes: ${shapes.map(s => `"${s}" = ${names[s]}`).join(', ')}.
+- Coordinates are fractions of the canvas: x and w of the width, y and h of the height, 0,0 top-left. Keep everything at least 0.05 from the edges.
+- The illustration fills the background. Then come panels (solid colour blocks), the photo, stickers, and finally the text, which is drawn on top and shrunk to fit its box.
+- Make it look designed for this brand and offer, not like a template: use scale contrast (a dominant headline or a dominant photo), asymmetry, colour blocking, overlap of photo and panels, tilted photos or stickers when the voice is playful, generous empty space when it is premium or calm.
+- Headline, subline and button must not overlap each other. Leave room under the button anchor for a button about 0.07 of the canvas height tall (0.12 on wide canvases).
+- Text may sit over the photo only if it is on a panel. Text on a panel uses a readable colour automatically.
+- ${photoCount ? 'Place the photo (shape: rect, rounded, circle, arch or polaroid) where it supports the idea, large if it is a strong photo.' : 'There is no photo. Either set photo to null and let the illustration, panels and typography carry the design, or give it a box and shape to show a framed window onto the illustration (works well over a contrasting panel).'}
+- Stickers: only for something worth calling out in the brief (a discount, a code, a price, a date, "new"). Keep their text very short. Use none otherwise.
+- Use different compositions for different shapes: a wide canvas usually puts text and visual side by side, a tall one stacks them.`
+}
 
 export function buildUserPrompt(c: ClientContext, photoCount: number, direction: GenerateRequest['direction'] = { angle: 'auto', avoid: [] }, trends: GenerateRequest['trends'] = { webSearch: false }): string {
   const formats = c.sizes
@@ -84,6 +98,8 @@ ${trendsText(trends)}
 Write one caption for each format id above: LinkedIn more professional, X under 260 characters, Stories and TikTok short and hooky, Instagram with line breaks. Keep hashtags out of the captions.
 Choose the layout that suits the photo and the goal: "overlay" (text over a full-bleed photo), "split" (photo and a colour panel), "frame" (photo in a rounded card on the background colour) or "poster" (giant headline, small photo).
 ${SVG_RULES}
+${compositionRules(c, photoCount)}
+Also choose a fallback template layout (layout) in case your composition can't be used.
 Also choose a fallback backdrop pattern in case the illustration can't be shown: "glow", "mesh", "grid", "stripes", "dots", "waves" or "burst".
 Choose the typeface that fits the brand voice: "modern" (bold geometric), "editorial" (magazine serif), "friendly" (soft rounded), "classic" (elegant high-contrast serif) or "condensed" (tall and loud).
 Choose the button style (ctaStyle) that fits the brand and the offer, not the safest one: "pill" (rounded, soft and friendly), "block" (square corners, uppercase, confident and modern), "outline" (thin border, quiet and premium), "underline" (text link with a thick accent underline, editorial and understated), "ticket" (a coupon with notched edges, for promo codes, discounts and sales), "brutal" (hard border with a solid offset shadow, loud and playful, youth and streetwear) or "arrow" (uppercase text with a long arrow line, minimal and architectural).

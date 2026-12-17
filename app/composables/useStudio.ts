@@ -26,7 +26,7 @@ export const useStudio = createGlobalState(() => {
   const heroIndex = ref(0)
   const creative = ref<Creative>(structuredClone(SAMPLE_CREATIVE))
   const isSample = ref(true)
-  const layout = ref<LayoutKey>(SAMPLE_CREATIVE.layout)
+  const layout = ref<LayoutKey>(SAMPLE_CREATIVE.compositions.length ? 'composed' : SAMPLE_CREATIVE.layout)
   const backdrop = ref<Backdrop>(SAMPLE_CREATIVE.backdrop)
   /** The palette Claude chose, so edits in the preview can be reset. */
   const originalPalette = ref({ ...SAMPLE_CREATIVE.palette })
@@ -108,7 +108,7 @@ export const useStudio = createGlobalState(() => {
   function nextVariation() {
     seed.value = (seed.value * 7919 + 17) >>> 0
     backdrop.value = nextBackdrop(backdrop.value, !!illustration.value)
-    const keys: LayoutKey[] = ['overlay', 'split', 'frame', 'poster']
+    const keys: LayoutKey[] = [...(creative.value.compositions?.length ? ['composed' as const] : []), 'overlay', 'split', 'frame', 'poster']
     layout.value = keys[(keys.indexOf(layout.value) + 1) % keys.length]!
     if (photos.value.length > 1) heroIndex.value = (heroIndex.value + 1) % photos.value.length
   }
@@ -172,7 +172,7 @@ export const useStudio = createGlobalState(() => {
 
   function renderInput(): RenderInput {
     const c = creative.value
-    return { headline: c.headline, subline: c.subline, cta: c.cta, palette: c.palette, layout: layout.value, brand: (savedContext.value ?? form.value).business.trim(), seed: seed.value, backdrop: backdrop.value, typeface: c.typeface, illustration: illustration.value, photo: heroPhoto.value, ctaStyle: c.ctaStyle, brandMark: c.brandMark, logo: logoImage.value }
+    return { headline: c.headline, subline: c.subline, cta: c.cta, palette: c.palette, layout: layout.value, brand: (savedContext.value ?? form.value).business.trim(), seed: seed.value, backdrop: backdrop.value, typeface: c.typeface, illustration: illustration.value, photo: heroPhoto.value, ctaStyle: c.ctaStyle, brandMark: c.brandMark, logo: logoImage.value, compositions: c.compositions, fallbackLayout: c.layout }
   }
 
   // ---- History: every generated creative is saved on the server, and edits to it are kept.
@@ -249,7 +249,7 @@ export const useStudio = createGlobalState(() => {
     savedUsage.value = entry.usage
     originalPalette.value = { ...entry.originalPalette }
     // Entries saved before these choices existed get the old look.
-    creative.value = { ...entry.creative, ctaStyle: entry.creative.ctaStyle ?? 'pill', brandMark: entry.creative.brandMark ?? 'dot' }
+    creative.value = { ...entry.creative, ctaStyle: entry.creative.ctaStyle ?? 'pill', brandMark: entry.creative.brandMark ?? 'dot', compositions: entry.creative.compositions ?? [] }
     layout.value = entry.layout
     backdrop.value = entry.backdrop as Backdrop
     heroIndex.value = Math.min(entry.heroIndex, Math.max(0, photos.value.length - 1))
@@ -289,7 +289,7 @@ export const useStudio = createGlobalState(() => {
       originalPalette.value = { ...result.palette }
       creative.value = result
       isSample.value = false
-      layout.value = result.layout
+      layout.value = result.compositions.length ? 'composed' : result.layout
       backdrop.value = result.backgroundSvg ? 'illustration' : result.backdrop
       history.value = [...history.value, result.headline].slice(-8)
       seed.value = hashString(result.headline)

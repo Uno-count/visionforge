@@ -16,17 +16,19 @@ const OUTPUT_PER_FORMAT = 120
 const THINKING_ALLOWANCE = 1200
 /** The background illustration (an SVG of up to ~6000 characters). */
 const ILLUSTRATION_ALLOWANCE = 1800
+/** One composition per canvas shape (at most three shapes). */
+const COMPOSITION_ALLOWANCE = 550
 /** Assumed web research when it's turned on: searches, and result tokens Claude reads per search. */
 const WEB_SEARCHES_ASSUMED = 2
 const TOKENS_PER_SEARCH_ASSUMED = 10_000
-/** Records from before the illustration was added used a smaller reply; don't calibrate from them. */
-const CALIBRATION_SINCE = Date.parse('2026-12-17T06:00:00Z')
+/** Records from before compositions were added used a smaller reply; don't calibrate from them. */
+const CALIBRATION_SINCE = Date.parse('2026-12-17T10:30:00Z')
 /** Recent successful generations used to calibrate, and the bounds of the correction. */
 const CALIBRATION_WINDOW = 20
 const CALIBRATION_MIN_SAMPLES = 3
 
 export function assumedOutputTokens(formats: number) {
-  return OUTPUT_BASE + OUTPUT_PER_FORMAT * formats + THINKING_ALLOWANCE + ILLUSTRATION_ALLOWANCE
+  return OUTPUT_BASE + OUTPUT_PER_FORMAT * formats + THINKING_ALLOWANCE + ILLUSTRATION_ALLOWANCE + COMPOSITION_ALLOWANCE * Math.min(3, formats)
 }
 
 /** Median of actual / assumed output tokens over recent successful generations. */

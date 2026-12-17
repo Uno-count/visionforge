@@ -78,7 +78,7 @@ async function savePng() {
 
     <div class="flex flex-wrap items-center justify-between gap-2">
       <ToggleGroup v-model="layoutModel" type="single" :spacing="2" class="flex-wrap justify-start" aria-label="Layout">
-        <ToggleGroupItem v-for="l in LAYOUTS" :key="l.key" :value="l.key" :class="pill">{{ l.name }}</ToggleGroupItem>
+        <ToggleGroupItem v-for="l in LAYOUTS.filter(x => x.key !== 'composed' || creative.compositions?.length)" :key="l.key" :value="l.key" :class="pill">{{ l.name }}</ToggleGroupItem>
       </ToggleGroup>
       <div class="flex flex-wrap gap-2">
         <NativeSelect v-model="backdrop" aria-label="Background" class="h-10 w-32 rounded-full text-[13px]">

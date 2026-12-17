@@ -1,4 +1,5 @@
-import type { BrandMark, CtaStyle, LayoutKey, TypefaceKey } from '#shared/types/creative'
+import type { BrandMark, Composition, CtaStyle, LayoutKey, TypefaceKey } from '#shared/types/creative'
+import { aspectOf } from '#shared/utils/sizes'
 
 export interface Palette { bg: string, ink: string, accent: string }
 export interface RenderInput {
@@ -16,6 +17,10 @@ export interface RenderInput {
   photo?: HTMLImageElement | null
   ctaStyle?: CtaStyle
   brandMark?: BrandMark
+  /** Claude's own compositions, one per canvas shape, used by the "composed" layout. */
+  compositions?: Composition[]
+  /** Template layout used when "composed" has no composition for this shape. */
+  fallbackLayout?: Exclude<LayoutKey, 'composed'>
   /** The client's logo, already loaded. Replaces the brand mark. */
   logo?: HTMLImageElement | null
 }
@@ -653,6 +658,312 @@ function brandTag(ctx: Ctx, name: string, x: number, y: number, S: number, ink: 
   ctx.restore()
 }
 
+/** Width of the brand mark (logo or name) as brandTag draws it, for right or centre alignment. */
+function brandWidth(ctx: Ctx, name: string, S: number): number {
+  if (LOGO && LOGO.naturalWidth) return LOGO.naturalWidth * Math.min(58 * S / LOGO.naturalHeight, 280 * S / LOGO.naturalWidth)
+  if (!name) return 0
+  ctx.save()
+  let w: number
+  switch (MARK) {
+    case 'wordmark': ctx.font = `${HEAD_W} ${38 * S}px ${HEAD}`; w = ctx.measureText(name).width; break
+    case 'boxed': ctx.font = `600 ${21 * S}px ${BODY}`; w = ctx.measureText(name.toUpperCase()).width + 3 * S * name.length + 30 * S; break
+    case 'bar': ctx.font = `700 ${22 * S}px ${BODY}`; w = 22 * S + ctx.measureText(name.toUpperCase()).width + 2.5 * S * name.length; break
+    case 'monogram': ctx.font = `600 ${26 * S}px ${BODY}`; w = 62 * S + ctx.measureText(name).width; break
+    default: ctx.font = `600 ${26 * S}px ${BODY}`; w = 28 * S + ctx.measureText(name).width
+  }
+  ctx.restore()
+  return w
+}
+
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, Number.isFinite(v) ? v : a))
+interface Rect { x: number, y: number, w: number, h: number }
+const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+const inside = (px: number, py: number, r: Rect) => px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h
+
+/** The largest font size (down to `min`) at which `text` wraps inside w x h. */
+function fitInBox(ctx: Ctx, text: string, w: number, h: number, font: (s: number) => string, lh: number, max: number, min: number) {
+  let lo = min
+  let hi = Math.max(min, max)
+  let best = { size: min, lines: [] as string[] }
+  const test = (sz: number) => {
+    ctx.font = font(sz)
+    const lines = wrap(ctx, text, w)
+    const ok = lines.length * sz * lh <= h && lines.every(l => ctx.measureText(l).width <= w)
+    return { ok, lines }
+  }
+  for (let i = 0; i < 18; i++) {
+    const mid = (lo + hi) / 2
+    const r = test(mid)
+    if (r.ok) { best = { size: mid, lines: r.lines }; lo = mid }
+    else hi = mid
+  }
+  if (!best.lines.length) { ctx.font = font(min); best = { size: min, lines: wrap(ctx, text, w) } }
+  return { ...best, h: best.lines.length * best.size * lh }
+}
+
+function sticker(ctx: Ctx, st: Composition['stickers'][number], W: number, H: number, S: number, pal: Palette) {
+  const size = clamp(st.size, 0.1, 0.42) * W
+  const cx = clamp(st.x, 0.04, 0.96) * W
+  const cy = clamp(st.y, 0.04, 0.96) * H
+  const fill = pal[st.color] ?? pal.accent
+  const on = textOn(fill)
+  ctx.save()
+  ctx.translate(cx, cy)
+  ctx.rotate(clamp(st.rotate, -25, 25) * Math.PI / 180)
+  ctx.fillStyle = fill
+  ctx.strokeStyle = fill
+  let tw = size * 0.68
+  let th = size * 0.5
+  switch (st.kind) {
+    case 'starburst': {
+      const n = 14
+      ctx.beginPath()
+      for (let i = 0; i < n * 2; i++) {
+        const r = (i % 2 ? 0.4 : 0.5) * size
+        const a = (i / (n * 2)) * Math.PI * 2
+        ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r)
+      }
+      ctx.closePath()
+      ctx.fill()
+      tw = th = size * 0.56
+      break
+    }
+    case 'tag': {
+      const w = size
+      const h = size * 0.46
+      ctx.beginPath()
+      ctx.moveTo(-w / 2 + h * 0.4, -h / 2)
+      ctx.lineTo(w / 2, -h / 2)
+      ctx.lineTo(w / 2, h / 2)
+      ctx.lineTo(-w / 2 + h * 0.4, h / 2)
+      ctx.lineTo(-w / 2, 0)
+      ctx.closePath()
+      ctx.fill()
+      ctx.fillStyle = pal.bg
+      ctx.beginPath()
+      ctx.arc(-w / 2 + h * 0.42, 0, h * 0.1, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.translate(h * 0.22, 0)
+      tw = w - h * 0.75
+      th = h * 0.7
+      break
+    }
+    case 'ribbon': {
+      const w = size
+      const h = size * 0.3
+      ctx.fillRect(-w / 2, -h / 2, w, h)
+      tw = w * 0.88
+      th = h * 0.72
+      break
+    }
+    case 'stamp': {
+      ctx.lineWidth = 3 * S
+      ctx.setLineDash([7 * S, 5 * S])
+      ctx.beginPath()
+      ctx.arc(0, 0, size / 2, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.setLineDash([])
+      ctx.beginPath()
+      ctx.arc(0, 0, size / 2 - 9 * S, 0, Math.PI * 2)
+      ctx.lineWidth = 1.5 * S
+      ctx.stroke()
+      tw = th = size * 0.6
+      break
+    }
+    default: {
+      ctx.beginPath()
+      ctx.arc(0, 0, size / 2, 0, Math.PI * 2)
+      ctx.fill()
+      tw = th = size * 0.64
+    }
+  }
+  const color = st.kind === 'stamp' ? fill : on
+  const f = fitInBox(ctx, st.text.toUpperCase(), tw, th, sz => `800 ${sz}px ${BODY}`, 1.05, size * 0.3, 8 * S)
+  ctx.font = `800 ${f.size}px ${BODY}`
+  ctx.fillStyle = color
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  f.lines.forEach((l, i) => ctx.fillText(l, 0, (i - (f.lines.length - 1) / 2) * f.size * 1.05))
+  ctx.restore()
+}
+
+/** Draws Claude's own composition. Text is shrunk into its box, pushed apart if boxes collide, and coloured for what is behind it. */
+function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, comp: Composition, input: RenderInput, photo: HTMLImageElement | null) {
+  const m = 0.04
+  const px = (b: { x: number, y: number, w: number, h: number }): Rect => {
+    const x = clamp(b.x, m, 1 - m - 0.05)
+    const y = clamp(b.y, m, 1 - m - 0.05)
+    return { x: x * W, y: y * H, w: clamp(b.w, 0.05, 1 - m - x) * W, h: clamp(b.h, 0.04, 1 - m - y) * H }
+  }
+  const short = Math.min(W, H)
+  /** Panels may bleed off the edges and be thin rules. */
+  const panelPx = (b: { x: number, y: number, w: number, h: number }): Rect => {
+    const x = clamp(b.x, 0, 0.98)
+    const y = clamp(b.y, 0, 0.98)
+    return { x: x * W, y: y * H, w: clamp(b.w, 0.003, 1 - x) * W, h: clamp(b.h, 0.003, 1 - y) * H }
+  }
+
+  // Background, then the illustration faded where the copy sits.
+  art(ctx, 0, 0, W, H, pal, input.seed, input.backdrop, input.illustration)
+  const dim = clamp(comp.dim, 0, 0.85)
+  if (dim > 0) {
+    ctx.globalAlpha = dim
+    ctx.fillStyle = pal.bg
+    ctx.fillRect(0, 0, W, H)
+    ctx.globalAlpha = 1
+  }
+
+  const panels = comp.panels.slice(0, 3).map(p => ({ r: panelPx(p), color: pal[p.color] ?? pal.accent, opacity: clamp(p.opacity, 0.1, 1), radius: clamp(p.radius, 0, 0.2) * short }))
+  for (const p of panels) {
+    ctx.globalAlpha = p.opacity
+    rrect(ctx, p.r.x, p.r.y, p.r.w, p.r.h, p.radius)
+    ctx.fillStyle = p.color
+    ctx.fill()
+    ctx.globalAlpha = 1
+  }
+
+  let photoRect: Rect | null = null
+  // No photo: the shape is filled with the illustration instead, like a window onto it.
+  const fill = photo ?? (input.illustration ? input.illustration : null)
+  if (comp.photo && fill) {
+    const r = px(comp.photo)
+    photoRect = r
+    ctx.save()
+    ctx.translate(r.x + r.w / 2, r.y + r.h / 2)
+    ctx.rotate(clamp(comp.photo.rotate, -15, 15) * Math.PI / 180)
+    const x = -r.w / 2
+    const y = -r.h / 2
+    ctx.shadowColor = 'rgba(0,0,0,.35)'
+    ctx.shadowBlur = 30 * S
+    ctx.shadowOffsetY = 12 * S
+    ctx.beginPath()
+    switch (comp.photo.shape) {
+      case 'circle': { const d = Math.min(r.w, r.h); ctx.arc(0, 0, d / 2, 0, Math.PI * 2); break }
+      case 'arch': {
+        const rad = r.w / 2
+        ctx.moveTo(x, y + r.h)
+        ctx.lineTo(x, y + Math.min(rad, r.h))
+        ctx.arc(0, y + Math.min(rad, r.h), rad, Math.PI, 0)
+        ctx.lineTo(x + r.w, y + r.h)
+        ctx.closePath()
+        break
+      }
+      case 'polaroid': {
+        ctx.rect(x, y, r.w, r.h)
+        ctx.fillStyle = '#faf8f4'
+        ctx.fill()
+        ctx.shadowColor = 'transparent'
+        const b = Math.min(r.w, r.h) * 0.05
+        ctx.beginPath()
+        ctx.rect(x + b, y + b, r.w - 2 * b, r.h - b * 4)
+        break
+      }
+      case 'rect': ctx.rect(x, y, r.w, r.h); break
+      default: ctx.roundRect(x, y, r.w, r.h, short * 0.04)
+    }
+    ctx.fillStyle = pal.bg
+    ctx.fill()
+    ctx.shadowColor = 'transparent'
+    ctx.clip()
+    const pb = comp.photo.shape === 'polaroid' ? Math.min(r.w, r.h) * 0.05 : 0
+    if (comp.photo.shape === 'circle') { const d = Math.min(r.w, r.h); cover(ctx, fill, -d / 2, -d / 2, d, d) }
+    else cover(ctx, fill, x + pb, y + pb, r.w - 2 * pb, r.h - pb * (pb ? 4 : 0))
+    ctx.restore()
+  }
+
+  for (const st of comp.stickers.slice(0, 2)) if (st.text.trim()) sticker(ctx, st, W, H, S, pal)
+
+  /** The colour behind a point: a panel, the photo, or the background. */
+  const behind = (x: number, y: number) => {
+    for (let i = panels.length - 1; i >= 0; i--) if (inside(x, y, panels[i]!.r) && panels[i]!.opacity > 0.6) return { color: panels[i]!.color, photo: false }
+    if (photoRect && inside(x, y, photoRect)) return { color: '#000000', photo: true }
+    return { color: pal.bg, photo: false }
+  }
+  const inkOn = (bg: string) => (contrast(pal.ink, bg) >= 4.5 ? pal.ink : contrast(pal.bg, bg) >= 4.5 ? pal.bg : textOn(bg))
+  /** Text that lands on the photo gets a soft backing so it stays readable. */
+  const backing = (r: Rect) => {
+    if (!photoRect || !overlaps(r, photoRect) || panels.some(p => p.opacity > 0.6 && inside(r.x + r.w / 2, r.y + r.h / 2, p.r))) return
+    const p = 18 * S
+    ctx.globalAlpha = 0.88
+    rrect(ctx, r.x - p, r.y - p, r.w + 2 * p, r.h + 2 * p, 16 * S)
+    ctx.fillStyle = pal.bg
+    ctx.fill()
+    ctx.globalAlpha = 1
+  }
+  const alignX = (r: Rect, lineW: number, a: string) => (a === 'right' ? r.x + r.w - lineW : a === 'center' ? r.x + (r.w - lineW) / 2 : r.x)
+
+  // Headline: as big as its box allows.
+  const hr = px(comp.headline)
+  const headText = comp.headline.upper ? input.headline.toUpperCase() : input.headline
+  const head = fitInBox(ctx, headText, hr.w, hr.h, sz => `${HEAD_W} ${sz}px ${HEAD}`, 1.06, short * 0.2, 26 * S)
+  const headUsed: Rect = { x: hr.x, y: hr.y, w: hr.w, h: head.h }
+  const gap = 26 * S
+
+  // Subline: keep it under the headline if the boxes collide.
+  let subRect: Rect | null = null
+  let sub: ReturnType<typeof fitInBox> | null = null
+  if (comp.subline && input.subline.trim()) {
+    const r = px(comp.subline)
+    if (overlaps(r, { ...headUsed, h: headUsed.h + gap })) {
+      const ny = headUsed.y + headUsed.h + gap
+      r.h = Math.max(40 * S, r.h - (ny - r.y))
+      r.y = ny
+    }
+    sub = fitInBox(ctx, input.subline, r.w, r.h, sz => `400 ${sz}px ${BODY}`, 1.35, 38 * S, 16 * S)
+    subRect = { ...r, h: sub.h }
+  }
+
+  // Button: below whatever text it would hit, and inside the canvas.
+  const btn = input.cta.trim() ? ctaButton(ctx, input.cta, S) : null
+  let btnRect: Rect | null = null
+  if (btn) {
+    const ax = clamp(comp.cta.x, m, 1 - m) * W
+    let bx = comp.cta.align === 'right' ? ax - btn.w : comp.cta.align === 'center' ? ax - btn.w / 2 : ax
+    bx = clamp(bx, m * W, W - m * W - btn.w)
+    let by = clamp(comp.cta.y, m, 1 - m) * H
+    const r0: Rect = { x: bx, y: by, w: btn.w, h: btn.h }
+    for (const t of [headUsed, subRect]) if (t && overlaps(r0, { ...t, h: t.h + gap })) by = Math.max(by, t.y + t.h + gap)
+    by = Math.min(by, H - m * H - btn.h)
+    btnRect = { x: bx, y: by, w: btn.w, h: btn.h }
+  }
+
+  // Draw the text.
+  backing(headUsed)
+  const headInk = inkOn(behind(hr.x + hr.w / 2, hr.y + head.h / 2).color)
+  ctx.textBaseline = 'top'
+  ctx.font = `${HEAD_W} ${head.size}px ${HEAD}`
+  ctx.fillStyle = headInk
+  head.lines.forEach((l, i) => ctx.fillText(l, alignX(hr, ctx.measureText(l).width, comp.headline.align), hr.y + i * head.size * 1.06))
+
+  if (sub && subRect && comp.subline) {
+    backing(subRect)
+    ctx.font = `400 ${sub.size}px ${BODY}`
+    ctx.fillStyle = inkOn(behind(subRect.x + subRect.w / 2, subRect.y + subRect.h / 2).color)
+    ctx.globalAlpha = 0.9
+    sub.lines.forEach((l, i) => ctx.fillText(l, alignX(subRect!, ctx.measureText(l).width, comp.subline!.align), subRect!.y + i * sub!.size * 1.35))
+    ctx.globalAlpha = 1
+  }
+
+  if (btn && btnRect) {
+    const under = behind(btnRect.x + btnRect.w / 2, btnRect.y + btnRect.h / 2)
+    if (under.photo) backing(btnRect)
+    const bg = under.photo ? pal.bg : under.color
+    // A filled button on a panel of the same colour would vanish: use the text colour instead.
+    const accent = contrast(pal.accent, bg) < 1.6 ? inkOn(bg) : pal.accent
+    btn.draw(btnRect.x, btnRect.y, inkOn(bg), accent)
+  }
+
+  // Brand mark or logo.
+  const name = input.brand
+  const bw = brandWidth(ctx, name, S)
+  const ax = clamp(comp.brand.x, m, 1 - m) * W
+  const bx = clamp(comp.brand.align === 'right' ? ax - bw : comp.brand.align === 'center' ? ax - bw / 2 : ax, m * W, W - m * W - bw)
+  const by = clamp(comp.brand.y, m, 1 - m) * H + 10 * S
+  const bUnder = behind(bx + bw / 2, by + 12 * S)
+  if (bUnder.photo) backing({ x: bx, y: by - 12 * S, w: bw, h: 50 * S })
+  brandTag(ctx, name, bx, by, S, inkOn(bUnder.photo ? pal.bg : bUnder.color), pal.accent)
+}
+
 /** Draws a finished social creative onto `canvas` at exactly width x height pixels. */
 export function renderCreative(canvas: HTMLCanvasElement, width: number, height: number, input: RenderInput) {
   canvas.width = width
@@ -693,7 +1004,16 @@ export function renderCreative(canvas: HTMLCanvasElement, width: number, height:
   ctx.fillStyle = pal.bg
   ctx.fillRect(0, 0, W, H)
 
-  switch (input.layout) {
+  let layout = input.layout
+  if (layout === 'composed') {
+    const list = input.compositions ?? []
+    // Only a composition made for this shape; another shape's would crowd or overlap.
+    const comp = list.find(c => c.aspect === aspectOf(W, H))
+    if (comp) return drawComposed(ctx, W, H, S, pal, comp, input, photo)
+    layout = input.fallbackLayout ?? 'poster'
+  }
+
+  switch (layout) {
     case 'overlay': {
       visual(0, 0, W, H, 0)
       const g = ctx.createLinearGradient(0, H * 0.25, 0, H)

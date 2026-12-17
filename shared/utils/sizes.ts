@@ -30,6 +30,7 @@ export const VOICES = ['Bold', 'Warm', 'Playful', 'Premium', 'Minimal', 'Technic
 export const GOALS = ['Awareness', 'Product launch', 'Promotion', 'Engagement', 'Event', 'Hiring', 'Education'] as const
 export const LANGUAGES = ['English', 'Filipino', 'Taglish', 'Spanish', 'French', 'German', 'Portuguese', 'Japanese', 'Arabic'] as const
 export const LAYOUTS = [
+  { key: 'composed', name: 'Claude\'s design' },
   { key: 'overlay', name: 'Overlay' },
   { key: 'split', name: 'Split' },
   { key: 'frame', name: 'Frame' },
@@ -83,3 +84,9 @@ export const BRAND_MARKS = [
   { key: 'bar', name: 'Bar' },
   { key: 'monogram', name: 'Monogram' },
 ] as const
+
+/** Groups canvas sizes into the three shapes Claude composes for. */
+export function aspectOf(width: number, height: number): 'square' | 'tall' | 'wide' {
+  const r = width / height
+  return r >= 1.25 ? 'wide' : r <= 0.7 ? 'tall' : 'square'
+}

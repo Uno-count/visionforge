@@ -52,7 +52,51 @@ export const brandMarkKeys = ['dot', 'wordmark', 'boxed', 'bar', 'monogram'] as 
 export type TypefaceKey = typeof typefaceKeys[number]
 export type CtaStyle = typeof ctaStyleKeys[number]
 export type BrandMark = typeof brandMarkKeys[number]
-export type LayoutKey = typeof layoutKeys[number]
+/** Layouts the preview can show: Claude's templates plus "composed" (Claude's own composition). */
+export const viewLayoutKeys = ['composed', ...layoutKeys] as const
+export type LayoutKey = typeof viewLayoutKeys[number]
+export const aspectKeys = ['square', 'tall', 'wide'] as const
+export type AspectKey = typeof aspectKeys[number]
+export const stickerKinds = ['badge', 'starburst', 'tag', 'ribbon', 'stamp'] as const
+export const swatchKeys = ['accent', 'ink', 'bg'] as const
+
+/** A box in fractions of the canvas: 0,0 is top-left, 1,1 is bottom-right. */
+const box = {
+  x: z.number().describe('Left edge, 0 to 1 of canvas width.'),
+  y: z.number().describe('Top edge, 0 to 1 of canvas height.'),
+  w: z.number().describe('Width, 0 to 1 of canvas width.'),
+  h: z.number().describe('Height, 0 to 1 of canvas height.'),
+}
+const align = z.enum(['left', 'center', 'right'])
+export const compositionSchema = z.object({
+  aspect: z.enum(aspectKeys),
+  dim: z.number().describe('0 to 0.85: how much to fade the illustration behind the copy (0 = full strength).'),
+  photo: z.object({
+    ...box,
+    shape: z.enum(['rect', 'rounded', 'circle', 'arch', 'polaroid']),
+    rotate: z.number().describe('Degrees, -12 to 12. 0 for none.'),
+  }).nullable().describe('Where the hero photo goes, or null for no photo.'),
+  headline: z.object({ ...box, align, upper: z.boolean() }),
+  subline: z.object({ ...box, align }).nullable(),
+  cta: z.object({ x: z.number(), y: z.number(), align }).describe('Anchor point of the button: x is its left, centre or right edge per align; y is its top.'),
+  brand: z.object({ x: z.number(), y: z.number(), align }).describe('Anchor of the logo or name: x per align, y is its top.'),
+  panels: z.array(z.object({
+    ...box,
+    color: z.enum(swatchKeys),
+    radius: z.number().describe('Corner radius as a fraction of the shorter canvas side, 0 to 0.2.'),
+    opacity: z.number().describe('0.1 to 1.'),
+  })).describe('0 to 3 solid shapes for colour blocking or behind text.'),
+  stickers: z.array(z.object({
+    kind: z.enum(stickerKinds),
+    text: z.string().describe('1 to 4 short words, e.g. "20% OFF", "NEW", "Dis 17-31".'),
+    x: z.number().describe('Centre x, 0 to 1.'),
+    y: z.number().describe('Centre y, 0 to 1.'),
+    size: z.number().describe('Width as a fraction of the canvas width, 0.12 to 0.4.'),
+    rotate: z.number().describe('Degrees, -20 to 20.'),
+    color: z.enum(swatchKeys),
+  })).describe('0 to 2 stickers for offers, prices, dates or codes. Only when the brief has something worth calling out.'),
+})
+export type Composition = z.infer<typeof compositionSchema>
 
 /** What Claude returns (structured output). Kept to plain types so it works as a strict JSON schema. */
 export const creativeSchema = z.object({
@@ -68,7 +112,8 @@ export const creativeSchema = z.object({
   altText: z.string().describe('Alt text for the finished image, at most 30 words.'),
   imagePrompt: z.string().describe('Detailed prompt a text-to-image model could use to create the hero photo.'),
   palette: z.object({ bg: z.string(), ink: z.string(), accent: z.string() }).describe('Hex colours (#rrggbb) for background, text and accent; ink must be readable on bg. Rules are in the prompt.'),
-  layout: z.enum(layoutKeys),
+  layout: z.enum(layoutKeys).describe('Fallback template layout.'),
+  compositions: z.array(compositionSchema).describe('Your own composition, one per canvas shape listed in the prompt. Rules are in the prompt.'),
   backdrop: z.enum(backdropKeys).describe('Fallback pattern style, used if the illustration is missing.'),
   backgroundSvg: z.string().describe('A flat vector illustration for the background, specific to this brief. Rules are in the prompt.'),
   typeface: z.enum(typefaceKeys).describe('Headline typeface that fits the brand voice.'),
