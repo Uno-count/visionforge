@@ -18,7 +18,8 @@ onMounted(() => {
         <p class="mt-2 text-sm text-muted-foreground">Fill in the client's context, add photos, pick sizes, then generate.</p>
       </div>
       <div class="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
-        <span v-if="studio.form.value.business === SAMPLE_CONTEXT.business">A made-up sample client is loaded.</span>
+        <NuxtLink v-if="studio.savedId.value" to="/history" class="underline-offset-4 hover:underline">Saved to history. Edits save automatically.</NuxtLink>
+        <span v-else-if="studio.form.value.business === SAMPLE_CONTEXT.business">A made-up sample client is loaded.</span>
         <Button variant="outline" class="rounded-full" @click="studio.clearForm()">Clear form</Button>
         <Button variant="outline" class="rounded-full" @click="studio.loadSample()">Load sample</Button>
       </div>

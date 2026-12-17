@@ -10,7 +10,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
-const { form, creative, layout, backdrop, illustration, originalPalette, activeSize, seed, heroPhoto, photos, loading, orderedSizes, nextVariation, generate, estimate } = useStudio()
+const { form, creative, layout, backdrop, illustration, originalPalette, activeSize, seed, heroPhoto, photos, loading, orderedSizes, nextVariation, generate, estimate, renderInput } = useStudio()
 const paletteEdited = computed(() => (['bg', 'ink', 'accent'] as const).some(k => creative.value.palette[k] !== originalPalette.value[k]))
 function resetPalette() { creative.value.palette = { ...originalPalette.value } }
 const newCopyTitle = computed(() => estimate.value?.estimate.costUsd != null ? `Writes a new take with Claude, about ${formatUsd(estimate.value.estimate.costUsd)}` : 'Writes a new take with Claude')
@@ -25,10 +25,7 @@ const caption = computed(() => {
 })
 const hashtags = computed(() => creative.value.hashtags.map(h => `#${h.replace(/^#+/, '').replace(/\s+/g, '')}`))
 
-function inputFor(): RenderInput {
-  const c = creative.value
-  return { headline: c.headline, subline: c.subline, cta: c.cta, palette: c.palette, layout: layout.value, brand: form.value.business.trim(), seed: seed.value, backdrop: backdrop.value, typeface: c.typeface, illustration: illustration.value, photo: heroPhoto.value }
-}
+const inputFor = renderInput
 
 async function draw() {
   if (!canvas.value) return

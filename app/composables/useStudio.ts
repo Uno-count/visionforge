@@ -1,6 +1,8 @@
 import { createGlobalState, useLocalStorage, watchDebounced } from '@vueuse/core'
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { toast } from 'vue-sonner'
 import type { ClientContext, Creative, EstimateResponse, GenerateRequest, GenerateResponse, LayoutKey } from '#shared/types/creative'
+import type { SavedCreative, SavedCreativeInput, SavedCreativeSummary } from '#shared/types/history'
 import type { AngleKey } from '#shared/utils/sizes'
 import type { Backdrop } from '~/utils/canvas'
 import { SOCIAL_SIZES } from '#shared/utils/sizes'
@@ -46,6 +48,11 @@ export const useStudio = createGlobalState(() => {
   const activeSize = ref(form.value.sizes[0] ?? 'ig-square')
   const seed = ref(hashString(SAMPLE_CREATIVE.headline))
   const loading = ref(false)
+  /** The history entry the preview is showing (null for the sample). Edits save to it. */
+  const savedId = ref<string | null>(null)
+  /** The brief and cost of the creative in the preview, as it was generated. */
+  const savedContext = ref<ClientContext | null>(null)
+  const savedUsage = ref<SavedCreativeInput['usage']>(null)
   const status = ref('')
   const error = ref('')
 
@@ -152,6 +159,98 @@ export const useStudio = createGlobalState(() => {
   // A different client starts a fresh history.
   watch(() => form.value.business.trim().toLowerCase(), () => { history.value = [] })
 
+  function renderInput(): RenderInput {
+    const c = creative.value
+    return { headline: c.headline, subline: c.subline, cta: c.cta, palette: c.palette, layout: layout.value, brand: (savedContext.value ?? form.value).business.trim(), seed: seed.value, backdrop: backdrop.value, typeface: c.typeface, illustration: illustration.value, photo: heroPhoto.value }
+  }
+
+  // ---- History: every generated creative is saved on the server, and edits to it are kept.
+  const editState = () => JSON.stringify([creative.value, layout.value, backdrop.value, heroIndex.value, activeSize.value, seed.value])
+  let lastSaved = ''
+  let saveChain: Promise<unknown> = Promise.resolve()
+
+  async function thumbnail(): Promise<string> {
+    const size = SOCIAL_SIZES.find(s => s.key === activeSize.value) ?? SOCIAL_SIZES[0]!
+    const c = creative.value
+    await loadCanvasFonts()
+    // Load the illustration here so the thumbnail never misses it.
+    const ill = c.backgroundSvg ? await loadSvgImage(recolorSvg(c.backgroundSvg, originalPalette.value, c.palette)) : null
+    const full = document.createElement('canvas')
+    renderCreative(full, size.width, size.height, { ...renderInput(), illustration: ill, backdrop: backdrop.value === 'illustration' && !ill ? c.backdrop : backdrop.value })
+    const s = Math.min(1, 480 / Math.max(size.width, size.height))
+    const small = document.createElement('canvas')
+    small.width = Math.round(size.width * s)
+    small.height = Math.round(size.height * s)
+    small.getContext('2d')!.drawImage(full, 0, 0, small.width, small.height)
+    return small.toDataURL('image/jpeg', 0.82)
+  }
+
+  async function saveToHistory(withPhotos: boolean) {
+    if (!savedContext.value) return
+    const state = editState()
+    const body: SavedCreativeInput = {
+      context: savedContext.value,
+      creative: creative.value,
+      originalPalette: originalPalette.value,
+      layout: layout.value,
+      backdrop: backdrop.value,
+      heroIndex: heroIndex.value,
+      activeSize: activeSize.value,
+      seed: seed.value,
+      thumb: await thumbnail(),
+      usage: savedUsage.value,
+      ...(withPhotos
+        ? { photos: photos.value.filter(p => p.img.naturalWidth).map(p => ({ name: p.name, dataUrl: `data:image/jpeg;base64,${imageToBase64(p.img, 1600)}` })) }
+        : {}),
+    }
+    const id = savedId.value
+    const res = id
+      ? await $fetch<SavedCreativeSummary>(`/api/creatives/${id}`, { method: 'PUT', body })
+      : await $fetch<SavedCreativeSummary>('/api/creatives', { method: 'POST', body })
+    savedId.value = res.id
+    lastSaved = state
+  }
+
+  /** Saves one at a time, so a quick edit never races the first save. */
+  function queueSave(withPhotos = false) {
+    saveChain = saveChain.then(() => saveToHistory(withPhotos)).catch((e) => { console.error('[history] save failed', e); toast.error('Could not save this creative to history') })
+    return saveChain
+  }
+
+  if (import.meta.client) {
+    watchDebounced([creative, layout, backdrop, heroIndex, activeSize, seed], () => {
+      if (savedId.value && !loading.value && editState() !== lastSaved) queueSave()
+    }, { deep: true, debounce: 1500 })
+  }
+
+  async function openSaved(id: string) {
+    const entry = await $fetch<SavedCreative>(`/api/creatives/${id}`)
+    for (const p of photos.value) URL.revokeObjectURL(p.url)
+    photos.value = await Promise.all(entry.photos.map(async (p) => {
+      const img = new Image()
+      img.src = p.dataUrl
+      await img.decode().catch(() => undefined)
+      return { id: crypto.randomUUID(), name: p.name, url: p.dataUrl, img }
+    }))
+    form.value = structuredClone(entry.context)
+    savedContext.value = structuredClone(entry.context)
+    savedUsage.value = entry.usage
+    originalPalette.value = { ...entry.originalPalette }
+    creative.value = entry.creative
+    layout.value = entry.layout
+    backdrop.value = entry.backdrop as Backdrop
+    heroIndex.value = Math.min(entry.heroIndex, Math.max(0, photos.value.length - 1))
+    activeSize.value = entry.context.sizes.includes(entry.activeSize) ? entry.activeSize : entry.context.sizes[0]!
+    seed.value = entry.seed
+    isSample.value = false
+    await nextTick() // let the "new client" watcher run first, then seed the headline history
+    history.value = [entry.creative.headline]
+    savedId.value = entry.id
+    lastSaved = editState()
+    status.value = ''
+    error.value = ''
+  }
+
   async function generate() {
     error.value = ''
     const c = form.value
@@ -164,7 +263,7 @@ export const useStudio = createGlobalState(() => {
       const body = await requestBody()
       status.value = body.images.length ? 'Reading your photos and writing the creative…' : 'Writing the creative…'
 
-      const { creative: result } = await $fetch<GenerateResponse>('/api/generate', { method: 'POST', body })
+      const { creative: result, usage } = await $fetch<GenerateResponse>('/api/generate', { method: 'POST', body })
 
       // Normalise to #rrggbb so the colour inputs can show it; keep a copy for "Reset".
       const hex6 = (c: string, f: string) => {
@@ -184,7 +283,11 @@ export const useStudio = createGlobalState(() => {
       if (result.photoIndex !== null && result.photoIndex >= 0 && result.photoIndex < photos.value.length)
         heroIndex.value = result.photoIndex
       if (!c.sizes.includes(activeSize.value)) activeSize.value = c.sizes[0]!
+      savedContext.value = JSON.parse(JSON.stringify(body.context)) as ClientContext
+      savedUsage.value = { id: usage.id, costUsd: usage.totals.costUsd }
+      savedId.value = null
       status.value = 'Done. Switch sizes and layouts in the preview.'
+      queueSave(true).then(() => { if (savedId.value) status.value = 'Done and saved to history. Switch sizes and layouts in the preview.' })
     }
     catch (e: unknown) {
       error.value = errorText(e, 'Generation failed.')
@@ -202,6 +305,7 @@ export const useStudio = createGlobalState(() => {
     webSearch,
     loading, status, error, orderedSizes, maxPhotos: MAX_PHOTOS,
     estimate, estimating, estimateError, refreshEstimate,
+    savedId, renderInput, openSaved,
     addFiles, removePhoto, toggleSize, loadSample, clearForm, nextVariation, generate,
   }
 })

@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { ArrowLeftIcon, CircleDollarSignIcon } from '@lucide/vue'
+import { ArrowLeftIcon, CircleDollarSignIcon, HistoryIcon, SparklesIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 
 const spend = useSpend()
+const links = [
+  { to: '/studio', label: 'Studio', icon: SparklesIcon },
+  { to: '/history', label: 'History', icon: HistoryIcon },
+]
 </script>
 
 <template>
@@ -11,7 +15,11 @@ const spend = useSpend()
       <div class="flex min-w-0 items-center gap-3">
         <NuxtLink to="/" class="font-display text-base font-bold tracking-wide">VISIONFORGE<span class="text-brand">.</span></NuxtLink>
         <span class="hidden h-5 w-px bg-border sm:block" />
-        <span class="hidden text-sm text-muted-foreground sm:block">Studio</span>
+        <nav class="flex items-center gap-1 text-sm">
+          <NuxtLink v-for="l in links" :key="l.to" :to="l.to" class="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-muted-foreground hover:text-foreground" active-class="!text-foreground bg-secondary">
+            <component :is="l.icon" class="size-4" /> {{ l.label }}
+          </NuxtLink>
+        </nav>
       </div>
       <div class="flex items-center gap-2">
         <span class="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px]" :title="`Spent in ${spend.budget.value?.month ?? 'this month'} (UTC), recorded on the server`">
