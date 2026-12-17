@@ -1,4 +1,4 @@
-import type { BrandMark, Composition, CtaStyle, LayoutKey, TypefaceKey } from '#shared/types/creative'
+import type { BrandMark, Composition, CtaStyle, LayoutKey, TemplateKey, TypefaceKey } from '#shared/types/creative'
 import { aspectOf } from '#shared/utils/sizes'
 
 export interface Palette { bg: string, ink: string, accent: string }
@@ -19,8 +19,8 @@ export interface RenderInput {
   brandMark?: BrandMark
   /** Claude's own compositions, one per canvas shape, used by the "composed" layout. */
   compositions?: Composition[]
-  /** Template layout used when "composed" has no composition for this shape. */
-  fallbackLayout?: Exclude<LayoutKey, 'composed'>
+  /** Template layout used when the chosen design has no composition for this shape. */
+  fallbackLayout?: TemplateKey
   /** The client's logo, already loaded. Replaces the brand mark. */
   logo?: HTMLImageElement | null
 }
@@ -110,7 +110,7 @@ function cover(ctx: Ctx, img: HTMLImageElement, x: number, y: number, w: number,
 }
 
 /** Branded abstract backgrounds used when no photo is available. */
-export type Backdrop = 'illustration' | 'glow' | 'mesh' | 'grid' | 'stripes' | 'dots' | 'waves' | 'burst'
+export type Backdrop = 'illustration' | 'plain' | 'glow' | 'mesh' | 'grid' | 'stripes' | 'dots' | 'waves' | 'burst'
 const BACKDROP_KEYS: Backdrop[] = ['illustration', 'glow', 'mesh', 'grid', 'stripes', 'dots', 'waves', 'burst']
 
 function blobs(ctx: Ctx, x: number, y: number, w: number, h: number, pal: Palette, R: () => number, n: number, strong: string, soft: string) {
@@ -139,6 +139,10 @@ function art(ctx: Ctx, x: number, y: number, w: number, h: number, pal: Palette,
   ctx.fillRect(x, y, w, h)
   if (style === 'illustration' && illustration) {
     cover(ctx, illustration, x, y, w, h)
+    ctx.restore()
+    return
+  }
+  if (style === 'plain') {
     ctx.restore()
     return
   }
@@ -1004,8 +1008,8 @@ export function renderCreative(canvas: HTMLCanvasElement, width: number, height:
   ctx.fillStyle = pal.bg
   ctx.fillRect(0, 0, W, H)
 
-  let layout = input.layout
-  if (layout === 'composed') {
+  let layout: LayoutKey = input.layout
+  if (layout.startsWith('design-')) {
     const list = input.compositions ?? []
     // Only a composition made for this shape; another shape's would crowd or overlap.
     const comp = list.find(c => c.aspect === aspectOf(W, H))

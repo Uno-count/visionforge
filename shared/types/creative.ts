@@ -52,9 +52,9 @@ export const brandMarkKeys = ['dot', 'wordmark', 'boxed', 'bar', 'monogram'] as 
 export type TypefaceKey = typeof typefaceKeys[number]
 export type CtaStyle = typeof ctaStyleKeys[number]
 export type BrandMark = typeof brandMarkKeys[number]
-/** Layouts the preview can show: Claude's templates plus "composed" (Claude's own composition). */
-export const viewLayoutKeys = ['composed', ...layoutKeys] as const
-export type LayoutKey = typeof viewLayoutKeys[number]
+/** What the preview shows: one of Claude's designs ("design-0", "design-1"...) or a fallback template. */
+export type TemplateKey = typeof layoutKeys[number]
+export type LayoutKey = TemplateKey | `design-${number}`
 export const aspectKeys = ['square', 'tall', 'wide'] as const
 export type AspectKey = typeof aspectKeys[number]
 export const stickerKinds = ['badge', 'starburst', 'tag', 'ribbon', 'stamp'] as const
@@ -98,6 +98,17 @@ export const compositionSchema = z.object({
 })
 export type Composition = z.infer<typeof compositionSchema>
 
+/** One of Claude's designs: a named idea, composed once per canvas shape. */
+export const designSchema = z.object({
+  name: z.string().max(40),
+  compositions: z.array(compositionSchema).max(3),
+})
+export type Design = z.infer<typeof designSchema>
+export const backgroundSchema = z.object({
+  name: z.string().describe('2 or 3 words naming the background, e.g. "Parol night".'),
+  svg: z.string().describe('The SVG. Rules are in the prompt.'),
+})
+
 /** What Claude returns (structured output). Kept to plain types so it works as a strict JSON schema. */
 export const creativeSchema = z.object({
   headline: z.string().describe('At most 7 words, punchy, no hashtags or emoji.'),
@@ -113,9 +124,11 @@ export const creativeSchema = z.object({
   imagePrompt: z.string().describe('Detailed prompt a text-to-image model could use to create the hero photo.'),
   palette: z.object({ bg: z.string(), ink: z.string(), accent: z.string() }).describe('Hex colours (#rrggbb) for background, text and accent; ink must be readable on bg. Rules are in the prompt.'),
   layout: z.enum(layoutKeys).describe('Fallback template layout.'),
-  compositions: z.array(compositionSchema).describe('Your own composition, one per canvas shape listed in the prompt. Rules are in the prompt.'),
+  designs: z.array(designSchema).describe('Your designs, each composed per canvas shape. Rules are in the prompt.'),
   backdrop: z.enum(backdropKeys).describe('Fallback pattern style, used if the illustration is missing.'),
   backgroundSvg: z.string().describe('A flat vector illustration for the background, specific to this brief. Rules are in the prompt.'),
+  backgroundName: z.string().describe('2 or 3 words naming that illustration.'),
+  altBackgrounds: z.array(backgroundSchema).describe('Two more backgrounds with a different idea each. Rules are in the prompt.'),
   typeface: z.enum(typefaceKeys).describe('Headline typeface that fits the brand voice.'),
   ctaStyle: z.enum(ctaStyleKeys).describe('Button style that fits the brand and offer. Options are in the prompt.'),
   brandMark: z.enum(brandMarkKeys).describe('How the business name is shown when there is no logo. Options are in the prompt.'),
@@ -131,11 +144,11 @@ export type Creative = z.infer<typeof creativeSchema>
  * prompt) and the server validates each one with `compositionSchema`.
  */
 export const creativeOutputSchema = creativeSchema.extend({
-  compositions: z.string().describe('A JSON array of compositions, one per canvas shape. The exact format is in the prompt.'),
+  designs: z.string().describe('A JSON array of designs. The exact format is in the prompt.'),
 })
 
-/** Parses Claude's compositions string, keeping only the compositions that validate. */
-export function parseCompositions(raw: string): Composition[] {
+/** Parses Claude's designs string, keeping the designs and compositions that validate. */
+export function parseDesigns(raw: string): Design[] {
   let data: unknown
   try {
     data = JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/g, ''))
@@ -143,7 +156,18 @@ export function parseCompositions(raw: string): Composition[] {
   catch {
     return []
   }
-  const list = Array.isArray(data) ? data : (data && typeof data === 'object' && Array.isArray((data as { compositions?: unknown }).compositions) ? (data as { compositions: unknown[] }).compositions : [])
+  const list = Array.isArray(data) ? data : []
+  const out: Design[] = []
+  for (const [i, item] of list.entries()) {
+    if (!item || typeof item !== 'object') continue
+    const d = item as { name?: unknown, compositions?: unknown }
+    const compositions = Array.isArray(d.compositions) ? parseCompositionList(d.compositions) : []
+    if (compositions.length) out.push({ name: (typeof d.name === 'string' && d.name.trim() ? d.name.trim() : `Design ${i + 1}`).slice(0, 40), compositions })
+  }
+  return out.slice(0, 4)
+}
+
+function parseCompositionList(list: unknown[]): Composition[] {
   const out: Composition[] = []
   for (const item of list) {
     const r = compositionSchema.safeParse(item)

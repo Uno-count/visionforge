@@ -1,5 +1,5 @@
 import type Anthropic from '@anthropic-ai/sdk'
-import { creativeOutputSchema, generateRequestSchema, parseCompositions } from '#shared/types/creative'
+import { creativeOutputSchema, generateRequestSchema, parseDesigns } from '#shared/types/creative'
 import type { GenerateResponse } from '#shared/types/creative'
 import type { GenerationStatus, GenerationUsage, ModelPrice, ModelUsage } from '#shared/utils/pricing'
 import { formatUsd, modelUsage, resolvePrice, sumTokens, USAGE_VERSION, WEB_SEARCH_USD } from '#shared/utils/pricing'
@@ -142,7 +142,8 @@ export default defineEventHandler(async (event): Promise<GenerateResponse> => {
   }
 
   const usage = await record('ok', null, message, t2)
-  const compositions = parseCompositions(parsed.data.compositions)
-  if (!compositions.length) console.warn('[generate] no valid compositions; the preview will use the template layout')
-  return { creative: { ...parsed.data, compositions }, usage, budget: await currentBudget() }
+  const designs = parseDesigns(parsed.data.designs)
+  if (!designs.length) console.warn('[generate] no valid designs; the preview will use the template layout')
+  const altBackgrounds = parsed.data.altBackgrounds.filter(b => b.svg.includes('<svg')).slice(0, 2)
+  return { creative: { ...parsed.data, designs, altBackgrounds }, usage, budget: await currentBudget() }
 })

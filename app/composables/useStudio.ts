@@ -26,19 +26,34 @@ export const useStudio = createGlobalState(() => {
   const heroIndex = ref(0)
   const creative = ref<Creative>(structuredClone(SAMPLE_CREATIVE))
   const isSample = ref(true)
-  const layout = ref<LayoutKey>(SAMPLE_CREATIVE.compositions.length ? 'composed' : SAMPLE_CREATIVE.layout)
-  const backdrop = ref<Backdrop>(SAMPLE_CREATIVE.backdrop)
+  const layout = ref<LayoutKey>(SAMPLE_CREATIVE.designs.length ? 'design-0' : SAMPLE_CREATIVE.layout)
+  /** "bg-0" is Claude's main illustration, "bg-1"/"bg-2" its alternatives, "plain" the background colour; older entries may hold a pattern name. */
+  const backdrop = ref<string>(SAMPLE_CREATIVE.backgroundSvg ? 'bg-0' : SAMPLE_CREATIVE.backdrop)
   /** The palette Claude chose, so edits in the preview can be reset. */
   const originalPalette = ref({ ...SAMPLE_CREATIVE.palette })
-  /** Claude's background illustration for the current creative, loaded as an image. */
-  const illustration = shallowRef<HTMLImageElement | null>(null)
+
+  /** Claude's backgrounds for the current creative. */
+  const backgrounds = computed(() => {
+    const c = creative.value
+    const list = [{ key: 'bg-0', name: c.backgroundName || 'Illustration', svg: c.backgroundSvg }, ...(c.altBackgrounds ?? []).map((b, i) => ({ key: `bg-${i + 1}`, name: b.name || `Background ${i + 2}`, svg: b.svg }))]
+    return list.filter(b => b.svg)
+  })
+  /** Claude's designs for the current creative. */
+  const designs = computed(() => (creative.value.designs ?? []).map((d, i) => ({ key: `design-${i}` as LayoutKey, name: d.name })))
+
+  /** The backgrounds, loaded as images. They use Claude's palette; recolour them when the palette is edited. */
+  const backgroundImages = shallowRef<Record<string, HTMLImageElement | null>>({})
   if (import.meta.client) {
-    // The illustration uses Claude's palette; recolour it when the palette is edited.
-    watchDebounced([() => creative.value.backgroundSvg, () => ({ ...creative.value.palette })], async ([svg]) => {
-      illustration.value = svg ? await loadSvgImage(recolorSvg(svg, originalPalette.value, creative.value.palette)) : null
-      if (!illustration.value && backdrop.value === 'illustration') backdrop.value = creative.value.backdrop
+    watchDebounced([() => backgrounds.value.map(b => b.svg).join('\u0000'), () => ({ ...creative.value.palette })], async () => {
+      const entries = await Promise.all(backgrounds.value.map(async b => [b.key, await loadSvgImage(recolorSvg(b.svg, originalPalette.value, creative.value.palette))] as const))
+      backgroundImages.value = Object.fromEntries(entries)
+      if (backdrop.value.startsWith('bg-') && !backgroundImages.value[backdrop.value])
+        backdrop.value = backgroundImages.value['bg-0'] ? 'bg-0' : creative.value.backdrop
     }, { immediate: true, debounce: 80 })
   }
+  /** The background image being shown, if any. */
+  const illustration = computed(() => backgroundImages.value[backdrop.value] ?? null)
+
   /** The client's logo, loaded from the form. */
   const logoImage = shallowRef<HTMLImageElement | null>(null)
   if (import.meta.client) {
@@ -107,8 +122,9 @@ export const useStudio = createGlobalState(() => {
 
   function nextVariation() {
     seed.value = (seed.value * 7919 + 17) >>> 0
-    backdrop.value = nextBackdrop(backdrop.value, !!illustration.value)
-    const keys: LayoutKey[] = [...(creative.value.compositions?.length ? ['composed' as const] : []), 'overlay', 'split', 'frame', 'poster']
+    const bgKeys = backgrounds.value.length ? [...backgrounds.value.map(b => b.key), 'plain'] : null
+    backdrop.value = bgKeys ? bgKeys[(bgKeys.indexOf(backdrop.value) + 1) % bgKeys.length]! : nextBackdrop(backdrop.value as Backdrop, false)
+    const keys: LayoutKey[] = designs.value.length ? designs.value.map(d => d.key) : ['overlay', 'split', 'frame', 'poster']
     layout.value = keys[(keys.indexOf(layout.value) + 1) % keys.length]!
     if (photos.value.length > 1) heroIndex.value = (heroIndex.value + 1) % photos.value.length
   }
@@ -170,9 +186,20 @@ export const useStudio = createGlobalState(() => {
   // A different client starts a fresh history.
   watch(() => form.value.business.trim().toLowerCase(), () => { history.value = [] })
 
+  /** What the canvas draws behind everything for the current choice. */
+  function renderBackdrop(img: HTMLImageElement | null): Backdrop {
+    if (img) return 'illustration'
+    if (backdrop.value === 'plain') return 'plain'
+    return backdrop.value.startsWith('bg-') ? creative.value.backdrop : backdrop.value as Backdrop
+  }
+  function designCompositions() {
+    const m = /^design-(\d+)$/.exec(layout.value)
+    return m ? creative.value.designs?.[Number(m[1])]?.compositions ?? [] : []
+  }
+
   function renderInput(): RenderInput {
     const c = creative.value
-    return { headline: c.headline, subline: c.subline, cta: c.cta, palette: c.palette, layout: layout.value, brand: (savedContext.value ?? form.value).business.trim(), seed: seed.value, backdrop: backdrop.value, typeface: c.typeface, illustration: illustration.value, photo: heroPhoto.value, ctaStyle: c.ctaStyle, brandMark: c.brandMark, logo: logoImage.value, compositions: c.compositions, fallbackLayout: c.layout }
+    return { headline: c.headline, subline: c.subline, cta: c.cta, palette: c.palette, layout: layout.value, brand: (savedContext.value ?? form.value).business.trim(), seed: seed.value, backdrop: renderBackdrop(illustration.value), typeface: c.typeface, illustration: illustration.value, photo: heroPhoto.value, ctaStyle: c.ctaStyle, brandMark: c.brandMark, logo: logoImage.value, compositions: designCompositions(), fallbackLayout: c.layout }
   }
 
   // ---- History: every generated creative is saved on the server, and edits to it are kept.
@@ -184,10 +211,11 @@ export const useStudio = createGlobalState(() => {
     const size = SOCIAL_SIZES.find(s => s.key === activeSize.value) ?? SOCIAL_SIZES[0]!
     const c = creative.value
     await loadCanvasFonts()
-    // Load the illustration here so the thumbnail never misses it.
-    const ill = c.backgroundSvg ? await loadSvgImage(recolorSvg(c.backgroundSvg, originalPalette.value, c.palette)) : null
+    // Load the background here so the thumbnail never misses it.
+    const svg = backgrounds.value.find(b => b.key === backdrop.value)?.svg
+    const ill = svg ? await loadSvgImage(recolorSvg(svg, originalPalette.value, c.palette)) : null
     const full = document.createElement('canvas')
-    renderCreative(full, size.width, size.height, { ...renderInput(), illustration: ill, backdrop: backdrop.value === 'illustration' && !ill ? c.backdrop : backdrop.value })
+    renderCreative(full, size.width, size.height, { ...renderInput(), illustration: ill, backdrop: renderBackdrop(ill) })
     const s = Math.min(1, 480 / Math.max(size.width, size.height))
     const small = document.createElement('canvas')
     small.width = Math.round(size.width * s)
@@ -249,9 +277,18 @@ export const useStudio = createGlobalState(() => {
     savedUsage.value = entry.usage
     originalPalette.value = { ...entry.originalPalette }
     // Entries saved before these choices existed get the old look.
-    creative.value = { ...entry.creative, ctaStyle: entry.creative.ctaStyle ?? 'pill', brandMark: entry.creative.brandMark ?? 'dot', compositions: entry.creative.compositions ?? [] }
-    layout.value = entry.layout
-    backdrop.value = entry.backdrop as Backdrop
+    const old = entry.creative as Creative & { compositions?: Creative['designs'][number]['compositions'] }
+    creative.value = {
+      ...entry.creative,
+      ctaStyle: old.ctaStyle ?? 'pill',
+      brandMark: old.brandMark ?? 'dot',
+      designs: old.designs ?? (old.compositions?.length ? [{ name: 'Claude\'s design', compositions: old.compositions }] : []),
+      backgroundName: old.backgroundName ?? '',
+      altBackgrounds: old.altBackgrounds ?? [],
+    }
+    delete (creative.value as { compositions?: unknown }).compositions
+    layout.value = (entry.layout === 'composed' ? 'design-0' : entry.layout) as LayoutKey
+    backdrop.value = entry.backdrop === 'illustration' ? 'bg-0' : entry.backdrop
     heroIndex.value = Math.min(entry.heroIndex, Math.max(0, photos.value.length - 1))
     activeSize.value = entry.context.sizes.includes(entry.activeSize) ? entry.activeSize : entry.context.sizes[0]!
     seed.value = entry.seed
@@ -289,8 +326,8 @@ export const useStudio = createGlobalState(() => {
       originalPalette.value = { ...result.palette }
       creative.value = result
       isSample.value = false
-      layout.value = result.compositions.length ? 'composed' : result.layout
-      backdrop.value = result.backgroundSvg ? 'illustration' : result.backdrop
+      layout.value = result.designs.length ? 'design-0' : result.layout
+      backdrop.value = result.backgroundSvg ? 'bg-0' : result.backdrop
       history.value = [...history.value, result.headline].slice(-8)
       seed.value = hashString(result.headline)
       if (result.photoIndex !== null && result.photoIndex >= 0 && result.photoIndex < photos.value.length)
@@ -315,7 +352,7 @@ export const useStudio = createGlobalState(() => {
 
   return {
     logoImage,
-    form, photos, heroIndex, heroPhoto, creative, isSample, layout, backdrop, illustration, originalPalette, angle, history, activeSize, seed,
+    form, photos, heroIndex, heroPhoto, creative, isSample, layout, backdrop, illustration, backgrounds, designs, originalPalette, angle, history, activeSize, seed,
     webSearch,
     loading, status, error, orderedSizes, maxPhotos: MAX_PHOTOS,
     estimate, estimating, estimateError, refreshEstimate,

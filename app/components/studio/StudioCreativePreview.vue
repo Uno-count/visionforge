@@ -10,7 +10,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
-const { form, creative, layout, backdrop, illustration, originalPalette, activeSize, seed, heroPhoto, photos, loading, orderedSizes, nextVariation, generate, estimate, renderInput, logoImage } = useStudio()
+const { form, creative, layout, backdrop, illustration, backgrounds, designs, originalPalette, activeSize, seed, heroPhoto, photos, loading, orderedSizes, nextVariation, generate, estimate, renderInput, logoImage } = useStudio()
 const paletteEdited = computed(() => (['bg', 'ink', 'accent'] as const).some(k => creative.value.palette[k] !== originalPalette.value[k]))
 function resetPalette() { creative.value.palette = { ...originalPalette.value } }
 const newCopyTitle = computed(() => estimate.value?.estimate.costUsd != null ? `Writes a new take with Claude, about ${formatUsd(estimate.value.estimate.costUsd)}` : 'Writes a new take with Claude')
@@ -78,12 +78,18 @@ async function savePng() {
 
     <div class="flex flex-wrap items-center justify-between gap-2">
       <ToggleGroup v-model="layoutModel" type="single" :spacing="2" class="flex-wrap justify-start" aria-label="Layout">
-        <ToggleGroupItem v-for="l in LAYOUTS.filter(x => x.key !== 'composed' || creative.compositions?.length)" :key="l.key" :value="l.key" :class="pill">{{ l.name }}</ToggleGroupItem>
+        <ToggleGroupItem v-for="l in (designs.length ? designs : LAYOUTS)" :key="l.key" :value="l.key" :class="pill">{{ l.name }}</ToggleGroupItem>
       </ToggleGroup>
       <div class="flex flex-wrap gap-2">
-        <NativeSelect v-model="backdrop" aria-label="Background" class="h-10 w-32 rounded-full text-[13px]">
-          <NativeSelectOption v-if="illustration" value="illustration">Illustration</NativeSelectOption>
-          <NativeSelectOption v-for="b in BACKDROPS" :key="b.key" :value="b.key">{{ b.name }}</NativeSelectOption>
+        <NativeSelect v-model="backdrop" aria-label="Background" class="h-10 w-44 rounded-full text-[13px]">
+          <template v-if="backgrounds.length">
+            <NativeSelectOption v-for="b in backgrounds" :key="b.key" :value="b.key">{{ b.name }}</NativeSelectOption>
+            <NativeSelectOption value="plain">Plain colour</NativeSelectOption>
+          </template>
+          <template v-else>
+            <NativeSelectOption v-for="b in BACKDROPS" :key="b.key" :value="b.key">{{ b.name }}</NativeSelectOption>
+            <NativeSelectOption value="plain">Plain colour</NativeSelectOption>
+          </template>
         </NativeSelect>
         <Button variant="outline" class="h-10 rounded-full" title="Free: changes layout, background and pattern" @click="nextVariation"><RefreshCwIcon /> Shuffle look</Button>
         <Button variant="outline" class="h-10 rounded-full" :disabled="loading" :title="newCopyTitle" @click="generate"><Spinner v-if="loading" /><PenLineIcon v-else /> New copy</Button>

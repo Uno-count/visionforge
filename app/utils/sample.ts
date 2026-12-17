@@ -44,7 +44,7 @@ export const SAMPLE_CREATIVE: Creative = {
   imagePrompt: 'Moody close-up of a ceramic cup of black coffee on a dark walnut table at night, steam catching warm tungsten light, a curl of orange peel and a square of dark chocolate beside it, shallow depth of field, 50mm lens, rich browns and ember-orange highlights, cozy premium café atmosphere, editorial food photography.',
   palette: { bg: '#1b1410', ink: '#f4ede4', accent: '#ff6a1f' },
   layout: 'frame',
-  compositions: [
+  designs: [{ name: 'Big type', compositions: [
     {
       aspect: 'square',
       dim: 0,
@@ -78,9 +78,11 @@ export const SAMPLE_CREATIVE: Creative = {
       panels: [{ x: 0.62, y: 0, w: 0.38, h: 1, color: 'accent', radius: 0, opacity: 1 }],
       stickers: [{ kind: 'badge', text: 'Holiday blend', x: 0.81, y: 0.5, size: 0.2, rotate: 10, color: 'ink' }],
     },
-  ],
+  ] }],
   backdrop: 'glow',
   backgroundSvg: '',
+  backgroundName: '',
+  altBackgrounds: [],
   typeface: 'modern',
   ctaStyle: 'pill',
   brandMark: 'dot',

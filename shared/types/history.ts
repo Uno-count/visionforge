@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { clientContextSchema, creativeSchema, viewLayoutKeys } from './creative'
+import { clientContextSchema, creativeSchema } from './creative'
 
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i)
 const dataUrl = (max: number) => z.string().startsWith('data:image/').max(max)
@@ -9,7 +9,7 @@ export const savedCreativeInputSchema = z.object({
   context: clientContextSchema,
   creative: creativeSchema,
   originalPalette: z.object({ bg: hex, ink: hex, accent: hex }),
-  layout: z.enum(viewLayoutKeys),
+  layout: z.string().max(20),
   backdrop: z.string().max(20),
   heroIndex: z.number().int().min(0).max(5),
   activeSize: z.string().max(40),
