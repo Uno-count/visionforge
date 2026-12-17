@@ -17,6 +17,7 @@ export const SAMPLE_CONTEXT: ClientContext = {
   language: 'English',
   avoid: 'Discount-store feel, stock-photo clichés, the word "elevate"',
   sizes: ['ig-square', 'story', 'linkedin'],
+  logo: '',
 }
 
 export const EMPTY_CONTEXT: ClientContext = {
@@ -25,6 +26,7 @@ export const EMPTY_CONTEXT: ClientContext = {
   colors: { base: '#141416', text: '#f2efe9', accent: '#ff5a1f' },
   keywords: '', audience: '', goal: '', brief: '', cta: '', language: 'English', avoid: '',
   sizes: ['ig-square'],
+  logo: '',
 }
 
 export const SAMPLE_CREATIVE: Creative = {
@@ -45,6 +47,8 @@ export const SAMPLE_CREATIVE: Creative = {
   backdrop: 'glow',
   backgroundSvg: '',
   typeface: 'modern',
+  ctaStyle: 'pill',
+  brandMark: 'dot',
   photoIndex: null,
   trendNotes: '',
   rationale: 'Sample result: a warm, premium launch message built around the blend name, with the accent colour carrying the "ember" idea.',

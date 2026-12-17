@@ -20,6 +20,8 @@ export const clientContextSchema = z.object({
   language: z.string().max(40).default('English'),
   avoid: z.string().max(1000).default(''),
   sizes: z.array(z.string()).min(1).max(12),
+  /** The business logo as a PNG/JPEG/WebP data URL (downscaled on the client), or '' for none. */
+  logo: z.string().max(1_500_000).regex(/^(data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)?$/).default(''),
 })
 export type ClientContext = z.infer<typeof clientContextSchema>
 
@@ -45,7 +47,11 @@ export type GenerateRequest = z.infer<typeof generateRequestSchema>
 export const layoutKeys = ['overlay', 'split', 'frame', 'poster'] as const
 export const backdropKeys = ['glow', 'mesh', 'grid', 'stripes', 'dots', 'waves', 'burst'] as const
 export const typefaceKeys = ['modern', 'editorial', 'friendly', 'classic', 'condensed'] as const
+export const ctaStyleKeys = ['pill', 'block', 'outline', 'underline', 'ticket', 'brutal', 'arrow'] as const
+export const brandMarkKeys = ['dot', 'wordmark', 'boxed', 'bar', 'monogram'] as const
 export type TypefaceKey = typeof typefaceKeys[number]
+export type CtaStyle = typeof ctaStyleKeys[number]
+export type BrandMark = typeof brandMarkKeys[number]
 export type LayoutKey = typeof layoutKeys[number]
 
 /** What Claude returns (structured output). Kept to plain types so it works as a strict JSON schema. */
@@ -66,6 +72,8 @@ export const creativeSchema = z.object({
   backdrop: z.enum(backdropKeys).describe('Fallback pattern style, used if the illustration is missing.'),
   backgroundSvg: z.string().describe('A flat vector illustration for the background, specific to this brief. Rules are in the prompt.'),
   typeface: z.enum(typefaceKeys).describe('Headline typeface that fits the brand voice.'),
+  ctaStyle: z.enum(ctaStyleKeys).describe('Button style that fits the brand and offer. Options are in the prompt.'),
+  brandMark: z.enum(brandMarkKeys).describe('How the business name is shown when there is no logo. Options are in the prompt.'),
   photoIndex: z.number().int().nullable().describe('Index of the best reference photo, or null if none were given.'),
   rationale: z.string().describe('One sentence on how the context shaped these choices.'),
   trendNotes: z.string().describe('One or two sentences on which current trends or signals you used and how, or an empty string if none were given.'),

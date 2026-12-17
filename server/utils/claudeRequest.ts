@@ -15,11 +15,14 @@ export const EFFORT = 'medium' as const
 export const WEB_SEARCH_TOOL = { type: 'web_search_20260318' as const, name: 'web_search' as const, max_uses: 3 }
 
 export function buildRequest({ context, images, direction, trends }: GenerateRequest) {
+  const logo = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(context.logo)
   const content: Anthropic.Beta.BetaContentBlockParam[] = [
     ...images.map(img => ({
       type: 'image' as const,
       source: { type: 'base64' as const, media_type: img.mediaType, data: img.data },
     })),
+    // The logo goes after the photos so photoIndex still counts photos only.
+    ...(logo ? [{ type: 'image' as const, source: { type: 'base64' as const, media_type: logo[1] as 'image/png', data: logo[2]! } }] : []),
     { type: 'text', text: buildUserPrompt(context, images.length, direction, trends) },
   ]
   return {

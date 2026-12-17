@@ -63,3 +63,23 @@ export const BACKDROPS = [
   { key: 'burst', name: 'Burst' },
 ] as const
 export type BackdropKey = (typeof BACKDROPS)[number]['key']
+
+/** Button styles Claude picks from (see the prompt for when each fits). */
+export const CTA_STYLES = [
+  { key: 'pill', name: 'Pill' },
+  { key: 'block', name: 'Block' },
+  { key: 'outline', name: 'Outline' },
+  { key: 'underline', name: 'Underline' },
+  { key: 'ticket', name: 'Coupon' },
+  { key: 'brutal', name: 'Bold shadow' },
+  { key: 'arrow', name: 'Arrow' },
+] as const
+
+/** How the business name is shown when there is no logo. */
+export const BRAND_MARKS = [
+  { key: 'dot', name: 'Dot' },
+  { key: 'wordmark', name: 'Wordmark' },
+  { key: 'boxed', name: 'Boxed' },
+  { key: 'bar', name: 'Bar' },
+  { key: 'monogram', name: 'Monogram' },
+] as const

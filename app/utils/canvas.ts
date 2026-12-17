@@ -1,4 +1,4 @@
-import type { LayoutKey, TypefaceKey } from '#shared/types/creative'
+import type { BrandMark, CtaStyle, LayoutKey, TypefaceKey } from '#shared/types/creative'
 
 export interface Palette { bg: string, ink: string, accent: string }
 export interface RenderInput {
@@ -14,6 +14,10 @@ export interface RenderInput {
   /** Claude's background illustration, already loaded. */
   illustration?: HTMLImageElement | null
   photo?: HTMLImageElement | null
+  ctaStyle?: CtaStyle
+  brandMark?: BrandMark
+  /** The client's logo, already loaded. Replaces the brand mark. */
+  logo?: HTMLImageElement | null
 }
 
 type Ctx = CanvasRenderingContext2D
@@ -338,13 +342,10 @@ function textBlock(ctx: Ctx, t: { headline?: string, subline?: string, cta?: str
   const ss = (o.subSize ?? 32) * S
   ctx.font = `400 ${ss}px ${BODY}`
   const sub = t.subline ? wrap(ctx, t.subline, Math.min(w, 900 * S)).slice(0, o.subLines ?? 3) : []
-  const cs = 28 * S
-  ctx.font = `600 ${cs}px ${BODY}`
-  const ctaText = t.cta ? `${t.cta}  ↗` : ''
-  const cw = ctx.measureText(ctaText).width + cs * 1.8
-  const ch = cs * 2.3
+  const btn = t.cta ? ctaButton(ctx, t.cta, S) : null
+  const ch = btn?.h ?? 0
   const gap = 30 * S
-  const h = head.lines.length * hl + (sub.length ? (head.lines.length ? gap : 0) + sub.length * ss * 1.35 : 0) + (ctaText ? gap * 1.3 + ch : 0)
+  const h = head.lines.length * hl + (sub.length ? (head.lines.length ? gap : 0) + sub.length * ss * 1.35 : 0) + (btn ? gap * 1.3 + ch : 0)
 
   return {
     h,
@@ -362,16 +363,9 @@ function textBlock(ctx: Ctx, t: { headline?: string, subline?: string, cta?: str
         ctx.globalAlpha = 1
         y += sub.length * ss * 1.35
       }
-      if (ctaText) {
+      if (btn) {
         y += gap * 1.3
-        rrect(ctx, x, y, cw, ch, ch / 2)
-        ctx.fillStyle = accent
-        ctx.fill()
-        ctx.fillStyle = textOn(accent)
-        ctx.font = `600 ${cs}px ${BODY}`
-        ctx.textBaseline = 'middle'
-        ctx.fillText(ctaText, x + cs * 0.9, y + ch / 2 + 1)
-        ctx.textBaseline = 'top'
+        btn.draw(x, y, ink, accent)
       }
     },
   }
@@ -390,17 +384,273 @@ function fittedBlock(ctx: Ctx, t: { headline?: string, subline?: string, cta?: s
   return b
 }
 
-function brandTag(ctx: Ctx, name: string, x: number, y: number, S: number, ink: string, accent: string) {
-  if (!name) return
-  ctx.textBaseline = 'middle'
-  ctx.fillStyle = accent
+/** Per-render choices, set at the start of renderCreative (like HEAD). */
+let CTA: CtaStyle = 'pill'
+let MARK: BrandMark = 'dot'
+let LOGO: HTMLImageElement | null = null
+
+const arrowNE = (ctx: Ctx, x: number, y: number, s: number) => {
   ctx.beginPath()
-  ctx.arc(x + 9 * S, y + 12 * S, 9 * S, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.fillStyle = ink
-  ctx.font = `600 ${26 * S}px ${BODY}`
-  ctx.fillText(name, x + 28 * S, y + 13 * S)
-  ctx.textBaseline = 'top'
+  ctx.moveTo(x, y + s)
+  ctx.lineTo(x + s, y)
+  ctx.moveTo(x + s * 0.35, y)
+  ctx.lineTo(x + s, y)
+  ctx.lineTo(x + s, y + s * 0.65)
+  ctx.stroke()
+}
+const arrowE = (ctx: Ctx, x: number, y: number, len: number, head: number) => {
+  ctx.beginPath()
+  ctx.moveTo(x, y)
+  ctx.lineTo(x + len, y)
+  ctx.moveTo(x + len - head, y - head)
+  ctx.lineTo(x + len, y)
+  ctx.lineTo(x + len - head, y + head)
+  ctx.stroke()
+}
+
+/** The call-to-action in the style Claude chose. Same height for every style, so layouts stay put. */
+function ctaButton(ctx: Ctx, label: string, S: number) {
+  const style = CTA
+  const cs = 28 * S
+  const h = cs * 2.3
+  const upper = style === 'block' || style === 'arrow' || style === 'brutal' || style === 'ticket'
+  const text = upper ? label.toUpperCase() : label
+  const font = `${upper ? 700 : 600} ${upper ? cs * 0.86 : cs}px ${BODY}`
+  ctx.font = font
+  const spacing = upper ? 0.08 * cs : 0
+  const tw = ctx.measureText(text).width + spacing * text.length
+  const padX = cs * 0.95
+  const icon = cs * 0.55
+  let w: number
+  switch (style) {
+    case 'underline': w = tw + icon + cs * 0.6; break
+    case 'arrow': w = tw + cs * 3.4; break
+    case 'ticket': w = tw + padX * 2 + cs * 1.9; break
+    default: w = tw + padX * 2 + icon + cs * 0.55
+  }
+  const label_ = (x: number, cy: number, color: string) => {
+    ctx.font = font
+    ctx.fillStyle = color
+    ctx.textBaseline = 'middle'
+    if ('letterSpacing' in ctx) (ctx as Ctx & { letterSpacing: string }).letterSpacing = `${spacing}px`
+    ctx.fillText(text, x, cy + 1)
+    if ('letterSpacing' in ctx) (ctx as Ctx & { letterSpacing: string }).letterSpacing = '0px'
+    ctx.textBaseline = 'top'
+  }
+  return {
+    w,
+    h,
+    draw(x: number, y: number, ink: string, accent: string) {
+      const cy = y + h / 2
+      ctx.save()
+      ctx.lineCap = 'round'
+      ctx.lineJoin = 'round'
+      switch (style) {
+        case 'pill':
+        case 'block': {
+          rrect(ctx, x, y, w, h, style === 'pill' ? h / 2 : 6 * S)
+          ctx.fillStyle = accent
+          ctx.fill()
+          const on = textOn(accent)
+          label_(x + padX, cy, on)
+          ctx.strokeStyle = on
+          ctx.lineWidth = 2.6 * S
+          if (style === 'pill') arrowNE(ctx, x + w - padX - icon, cy - icon / 2, icon)
+          else arrowE(ctx, x + w - padX - icon, cy, icon, icon * 0.4)
+          break
+        }
+        case 'outline': {
+          rrect(ctx, x + 1.5 * S, y + 1.5 * S, w - 3 * S, h - 3 * S, 4 * S)
+          ctx.strokeStyle = ink
+          ctx.lineWidth = 2.4 * S
+          ctx.stroke()
+          label_(x + padX, cy, ink)
+          ctx.strokeStyle = accent
+          arrowE(ctx, x + w - padX - icon, cy, icon, icon * 0.4)
+          break
+        }
+        case 'underline': {
+          label_(x, cy, ink)
+          ctx.fillStyle = accent
+          ctx.fillRect(x, cy + cs * 0.72, tw, 5 * S)
+          ctx.strokeStyle = accent
+          ctx.lineWidth = 3 * S
+          arrowNE(ctx, x + tw + cs * 0.45, cy - icon / 2 - 2 * S, icon)
+          break
+        }
+        case 'ticket': {
+          // A coupon: notches cut into both short sides and a perforation before the edge.
+          const n = h * 0.22
+          ctx.beginPath()
+          ctx.moveTo(x, y)
+          ctx.lineTo(x + w, y)
+          ctx.lineTo(x + w, cy - n)
+          ctx.arc(x + w, cy, n, -Math.PI / 2, Math.PI / 2, true)
+          ctx.lineTo(x + w, y + h)
+          ctx.lineTo(x, y + h)
+          ctx.lineTo(x, cy + n)
+          ctx.arc(x, cy, n, Math.PI / 2, -Math.PI / 2, true)
+          ctx.closePath()
+          ctx.fillStyle = accent
+          ctx.fill()
+          const on = textOn(accent)
+          label_(x + padX + cs * 0.2, cy, on)
+          ctx.strokeStyle = on
+          ctx.globalAlpha = 0.55
+          ctx.setLineDash([5 * S, 6 * S])
+          ctx.lineWidth = 2 * S
+          const px = x + w - cs * 1.25
+          ctx.beginPath()
+          ctx.moveTo(px, y + 8 * S)
+          ctx.lineTo(px, y + h - 8 * S)
+          ctx.stroke()
+          ctx.setLineDash([])
+          ctx.globalAlpha = 1
+          ctx.fillStyle = on
+          for (const dy of [-1, 0, 1]) {
+            ctx.beginPath()
+            ctx.arc(x + w - cs * 0.62, cy + dy * cs * 0.42, 2.6 * S, 0, Math.PI * 2)
+            ctx.fill()
+          }
+          break
+        }
+        case 'brutal': {
+          const off = 7 * S
+          ctx.fillStyle = ink
+          ctx.fillRect(x + off, y + off, w - off, h - off)
+          ctx.fillStyle = accent
+          ctx.fillRect(x, y, w - off, h - off)
+          ctx.strokeStyle = ink
+          ctx.lineWidth = 3 * S
+          ctx.strokeRect(x, y, w - off, h - off)
+          const on = textOn(accent)
+          label_(x + padX * 0.85, y + (h - off) / 2, on)
+          ctx.strokeStyle = on
+          ctx.lineWidth = 3 * S
+          arrowNE(ctx, x + w - off - padX * 0.85 - icon, y + (h - off) / 2 - icon / 2, icon)
+          break
+        }
+        case 'arrow': {
+          label_(x, cy, ink)
+          ctx.strokeStyle = accent
+          ctx.lineWidth = 3 * S
+          arrowE(ctx, x + tw + cs * 0.7, cy, cs * 2.5, cs * 0.32)
+          break
+        }
+      }
+      ctx.restore()
+    },
+  }
+}
+
+/** Approximate brightness of a logo (0 dark to 1 light), over its opaque pixels. Cached per image. */
+const logoLumCache = new WeakMap<HTMLImageElement, number>()
+function logoLum(img: HTMLImageElement): number {
+  const hit = logoLumCache.get(img)
+  if (hit !== undefined) return hit
+  const c = document.createElement('canvas')
+  c.width = c.height = 32
+  const g = c.getContext('2d', { willReadFrequently: true })!
+  g.drawImage(img, 0, 0, 32, 32)
+  const d = g.getImageData(0, 0, 32, 32).data
+  let sum = 0
+  let n = 0
+  for (let i = 0; i < d.length; i += 4) {
+    const a = d[i + 3]! / 255
+    if (a < 0.4) continue
+    sum += (0.2126 * d[i]! + 0.7152 * d[i + 1]! + 0.0722 * d[i + 2]!) / 255
+    n++
+  }
+  const v = n ? sum / n : 0.5
+  logoLumCache.set(img, v)
+  return v
+}
+
+/** The logo if there is one, else the business name in the brand mark Claude chose. */
+function brandTag(ctx: Ctx, name: string, x: number, y: number, S: number, ink: string, accent: string) {
+  if (LOGO && LOGO.naturalWidth) {
+    const maxH = 58 * S
+    const maxW = 280 * S
+    const sc = Math.min(maxH / LOGO.naturalHeight, maxW / LOGO.naturalWidth)
+    const w = LOGO.naturalWidth * sc
+    const h = LOGO.naturalHeight * sc
+    // `ink` is light on dark backgrounds. A logo that would vanish gets a chip behind it.
+    const darkBg = lum(ink) > 0.5
+    const l = logoLum(LOGO)
+    const needsChip = (darkBg && l < 0.3) || (!darkBg && l > 0.75)
+    const top = y - 10 * S
+    if (needsChip) {
+      const p = 14 * S
+      rrect(ctx, x - p, top - p * 0.7, w + 2 * p, h + 1.4 * p, 14 * S)
+      ctx.fillStyle = darkBg ? '#ffffff' : '#141416'
+      ctx.fill()
+    }
+    ctx.drawImage(LOGO, x, top, w, h)
+    return
+  }
+  if (!name) return
+  ctx.save()
+  ctx.textBaseline = 'middle'
+  const cy = y + 13 * S
+  const setSpacing = (px: number) => { if ('letterSpacing' in ctx) (ctx as Ctx & { letterSpacing: string }).letterSpacing = `${px}px` }
+  switch (MARK) {
+    case 'wordmark': {
+      ctx.fillStyle = ink
+      ctx.font = `${HEAD_W} ${38 * S}px ${HEAD}`
+      ctx.fillText(name, x, cy + 2 * S)
+      break
+    }
+    case 'boxed': {
+      const up = name.toUpperCase()
+      ctx.font = `600 ${21 * S}px ${BODY}`
+      setSpacing(3 * S)
+      const w = ctx.measureText(up).width + 30 * S
+      ctx.strokeStyle = ink
+      ctx.lineWidth = 2 * S
+      ctx.strokeRect(x, cy - 22 * S, w, 44 * S)
+      ctx.fillStyle = ink
+      ctx.fillText(up, x + 15 * S, cy + 1 * S)
+      setSpacing(0)
+      break
+    }
+    case 'bar': {
+      ctx.fillStyle = accent
+      ctx.fillRect(x, cy - 20 * S, 7 * S, 40 * S)
+      ctx.fillStyle = ink
+      ctx.font = `700 ${22 * S}px ${BODY}`
+      setSpacing(2.5 * S)
+      ctx.fillText(name.toUpperCase(), x + 22 * S, cy + 1 * S)
+      setSpacing(0)
+      break
+    }
+    case 'monogram': {
+      const initials = name.split(/\s+/).filter(w => /[a-z0-9]/i.test(w)).slice(0, 2).map(w => w.replace(/[^a-z0-9]/gi, '')[0] ?? '').join('').toUpperCase() || name[0]!.toUpperCase()
+      const r = 24 * S
+      ctx.fillStyle = accent
+      ctx.beginPath()
+      ctx.arc(x + r, cy, r, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = textOn(accent)
+      ctx.font = `${HEAD_W} ${(initials.length > 1 ? 19 : 24) * S}px ${HEAD}`
+      ctx.textAlign = 'center'
+      ctx.fillText(initials, x + r, cy + 1.5 * S)
+      ctx.textAlign = 'left'
+      ctx.fillStyle = ink
+      ctx.font = `600 ${26 * S}px ${BODY}`
+      ctx.fillText(name, x + 2 * r + 14 * S, cy + 1 * S)
+      break
+    }
+    default: {
+      ctx.fillStyle = accent
+      ctx.beginPath()
+      ctx.arc(x + 9 * S, y + 12 * S, 9 * S, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = ink
+      ctx.font = `600 ${26 * S}px ${BODY}`
+      ctx.fillText(name, x + 28 * S, cy)
+    }
+  }
+  ctx.restore()
 }
 
 /** Draws a finished social creative onto `canvas` at exactly width x height pixels. */
@@ -410,6 +660,9 @@ export function renderCreative(canvas: HTMLCanvasElement, width: number, height:
   const face = TYPEFACES[input.typeface ?? 'modern'] ?? TYPEFACES.modern
   HEAD = `"${face.family}"`
   HEAD_W = face.weight
+  CTA = input.ctaStyle ?? 'pill'
+  MARK = input.brandMark ?? 'dot'
+  LOGO = input.logo && input.logo.complete && input.logo.naturalWidth ? input.logo : null
   const ctx = canvas.getContext('2d')
   if (!ctx) return
   const W = width

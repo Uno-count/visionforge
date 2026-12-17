@@ -48,6 +48,7 @@ const voice = computed({
           <ToggleGroupItem v-for="v in VOICES" :key="v" :value="v" :class="pill">{{ v }}</ToggleGroupItem>
         </ToggleGroup>
       </StudioField>
+      <StudioLogoInput v-model="form.logo" />
       <div class="grid gap-3">
         <label class="flex cursor-pointer items-start gap-3">
           <input v-model="form.brandColors" type="checkbox" class="mt-1 size-4 accent-[var(--color-brand)]">

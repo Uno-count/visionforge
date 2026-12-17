@@ -10,7 +10,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
-const { form, creative, layout, backdrop, illustration, originalPalette, activeSize, seed, heroPhoto, photos, loading, orderedSizes, nextVariation, generate, estimate, renderInput } = useStudio()
+const { form, creative, layout, backdrop, illustration, originalPalette, activeSize, seed, heroPhoto, photos, loading, orderedSizes, nextVariation, generate, estimate, renderInput, logoImage } = useStudio()
 const paletteEdited = computed(() => (['bg', 'ink', 'accent'] as const).some(k => creative.value.palette[k] !== originalPalette.value[k]))
 function resetPalette() { creative.value.palette = { ...originalPalette.value } }
 const newCopyTitle = computed(() => estimate.value?.estimate.costUsd != null ? `Writes a new take with Claude, about ${formatUsd(estimate.value.estimate.costUsd)}` : 'Writes a new take with Claude')
@@ -35,7 +35,7 @@ async function draw() {
 }
 
 onMounted(draw)
-watchDebounced([creative, layout, backdrop, illustration, activeSize, seed, heroPhoto, photos, () => form.value.business], draw, { deep: true, debounce: 60 })
+watchDebounced([creative, layout, backdrop, illustration, activeSize, seed, heroPhoto, photos, () => form.value.business, logoImage], draw, { deep: true, debounce: 60 })
 
 const layoutModel = computed({
   get: () => layout.value,
@@ -92,11 +92,23 @@ async function savePng() {
     </div>
 
     <div class="mt-3 flex flex-wrap items-end gap-x-4 gap-y-2 rounded-2xl border p-3">
-      <span class="w-full text-[13px] font-semibold text-muted-foreground">Colours <span class="font-normal">{{ paletteEdited ? '(edited)' : '(picked by Claude)' }}</span></span>
+      <span class="w-full text-[13px] font-semibold text-muted-foreground">Colours and details <span class="font-normal">{{ paletteEdited ? '(edited)' : '(picked by Claude)' }}</span></span>
       <StudioColorInput v-model="creative.palette.bg" label="Background" size="sm" />
       <StudioColorInput v-model="creative.palette.ink" label="Text" size="sm" />
       <StudioColorInput v-model="creative.palette.accent" label="Accent" size="sm" />
       <Button v-if="paletteEdited" variant="ghost" size="sm" class="rounded-full" @click="resetPalette">Reset</Button>
+      <div class="ml-auto flex flex-wrap gap-3">
+        <label class="grid gap-1 text-xs text-muted-foreground">Button style
+          <NativeSelect v-model="creative.ctaStyle" class="h-9 w-32 rounded-full text-[13px]">
+            <NativeSelectOption v-for="b in CTA_STYLES" :key="b.key" :value="b.key">{{ b.name }}</NativeSelectOption>
+          </NativeSelect>
+        </label>
+        <label class="grid gap-1 text-xs text-muted-foreground" :title="form.logo ? 'Your logo is shown instead of the name' : ''">Name style
+          <NativeSelect v-model="creative.brandMark" class="h-9 w-32 rounded-full text-[13px]" :disabled="!!form.logo">
+            <NativeSelectOption v-for="b in BRAND_MARKS" :key="b.key" :value="b.key">{{ form.logo ? 'Logo' : b.name }}</NativeSelectOption>
+          </NativeSelect>
+        </label>
+      </div>
     </div>
 
     <div class="mt-3 grid gap-2 sm:grid-cols-[1.3fr_1.6fr_.8fr]">

@@ -46,7 +46,11 @@ export function buildUserPrompt(c: ClientContext, photoCount: number, direction:
     ? `${photoCount} reference photo(s) from the client are attached above, numbered from 0 in the order attached. Study them and pick the one that works best as the hero visual.`
     : 'No reference photos were provided. The visual will be a branded abstract background, so do not describe a photo in the alt text, and set photoIndex to null.'
 
-  return `${photos}
+  const logo = c.logo
+    ? `\nThe last attached image (after any reference photos, and not counted in photoIndex) is the client's logo. It is placed on the creative as is. Use its colours and character as a strong cue for the palette, typeface and button style.`
+    : ''
+
+  return `${photos}${logo}
 
 Today is ${today()}.
 
@@ -82,11 +86,15 @@ Choose the layout that suits the photo and the goal: "overlay" (text over a full
 ${SVG_RULES}
 Also choose a fallback backdrop pattern in case the illustration can't be shown: "glow", "mesh", "grid", "stripes", "dots", "waves" or "burst".
 Choose the typeface that fits the brand voice: "modern" (bold geometric), "editorial" (magazine serif), "friendly" (soft rounded), "classic" (elegant high-contrast serif) or "condensed" (tall and loud).
+Choose the button style (ctaStyle) that fits the brand and the offer, not the safest one: "pill" (rounded, soft and friendly), "block" (square corners, uppercase, confident and modern), "outline" (thin border, quiet and premium), "underline" (text link with a thick accent underline, editorial and understated), "ticket" (a coupon with notched edges, for promo codes, discounts and sales), "brutal" (hard border with a solid offset shadow, loud and playful, youth and streetwear) or "arrow" (uppercase text with a long arrow line, minimal and architectural).
+Choose the brand mark (brandMark) for the business name, used when there is no logo: "dot" (accent dot and name), "wordmark" (the name in the headline typeface), "boxed" (uppercase name in a thin box, crafted and premium), "bar" (accent bar beside the uppercase name, corporate and technical) or "monogram" (initials in an accent circle beside the name, friendly and local).
 Palette: ${c.brandColors
     ? 'build it from the brand colours above, adjusting shades only as needed so it works with the chosen photo and stays readable.'
-    : photoCount
+    : c.logo
+      ? 'there are no fixed brand colours, so take the accent from the logo and the rest from the photos (if any) and the mood of the offer, season and audience.'
+      : photoCount
       ? 'there are no fixed brand colours, so take it from the photos (pick bg and accent from tones actually in the hero photo) and the mood of the offer, season and audience.'
       : 'there are no fixed brand colours, so choose one that fits the business, offer, season, culture and audience. Avoid defaulting to dark backgrounds with orange.'}
-Every visual choice (palette, layout, illustration, typeface) should follow from the client context, not from a default.
+Every visual choice (palette, layout, illustration, typeface, button, brand mark) should follow from the client context, not from a default.
 Write all copy in ${c.language}.`
 }

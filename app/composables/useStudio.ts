@@ -39,6 +39,17 @@ export const useStudio = createGlobalState(() => {
       if (!illustration.value && backdrop.value === 'illustration') backdrop.value = creative.value.backdrop
     }, { immediate: true, debounce: 80 })
   }
+  /** The client's logo, loaded from the form. */
+  const logoImage = shallowRef<HTMLImageElement | null>(null)
+  if (import.meta.client) {
+    watch(() => form.value.logo, async (src) => {
+      if (!src) { logoImage.value = null; return }
+      const img = new Image()
+      img.src = src
+      await img.decode().catch(() => undefined)
+      if (form.value.logo === src) logoImage.value = img.naturalWidth ? img : null
+    }, { immediate: true })
+  }
   /** The idea to build the next creative around. */
   const angle = ref<AngleKey>('auto')
   /** Headlines already generated for this client in this session, so the next run goes somewhere new. */
@@ -161,11 +172,11 @@ export const useStudio = createGlobalState(() => {
 
   function renderInput(): RenderInput {
     const c = creative.value
-    return { headline: c.headline, subline: c.subline, cta: c.cta, palette: c.palette, layout: layout.value, brand: (savedContext.value ?? form.value).business.trim(), seed: seed.value, backdrop: backdrop.value, typeface: c.typeface, illustration: illustration.value, photo: heroPhoto.value }
+    return { headline: c.headline, subline: c.subline, cta: c.cta, palette: c.palette, layout: layout.value, brand: (savedContext.value ?? form.value).business.trim(), seed: seed.value, backdrop: backdrop.value, typeface: c.typeface, illustration: illustration.value, photo: heroPhoto.value, ctaStyle: c.ctaStyle, brandMark: c.brandMark, logo: logoImage.value }
   }
 
   // ---- History: every generated creative is saved on the server, and edits to it are kept.
-  const editState = () => JSON.stringify([creative.value, layout.value, backdrop.value, heroIndex.value, activeSize.value, seed.value])
+  const editState = () => JSON.stringify([form.value.logo.length, creative.value, layout.value, backdrop.value, heroIndex.value, activeSize.value, seed.value])
   let lastSaved = ''
   let saveChain: Promise<unknown> = Promise.resolve()
 
@@ -189,7 +200,7 @@ export const useStudio = createGlobalState(() => {
     if (!savedContext.value) return
     const state = editState()
     const body: SavedCreativeInput = {
-      context: savedContext.value,
+      context: { ...savedContext.value, logo: form.value.logo },
       creative: creative.value,
       originalPalette: originalPalette.value,
       layout: layout.value,
@@ -218,7 +229,7 @@ export const useStudio = createGlobalState(() => {
   }
 
   if (import.meta.client) {
-    watchDebounced([creative, layout, backdrop, heroIndex, activeSize, seed], () => {
+    watchDebounced([creative, layout, backdrop, heroIndex, activeSize, seed, () => form.value.logo], () => {
       if (savedId.value && !loading.value && editState() !== lastSaved) queueSave()
     }, { deep: true, debounce: 1500 })
   }
@@ -232,11 +243,13 @@ export const useStudio = createGlobalState(() => {
       await img.decode().catch(() => undefined)
       return { id: crypto.randomUUID(), name: p.name, url: p.dataUrl, img }
     }))
-    form.value = structuredClone(entry.context)
-    savedContext.value = structuredClone(entry.context)
+    const context = { ...structuredClone(EMPTY_CONTEXT), ...entry.context }
+    form.value = structuredClone(context)
+    savedContext.value = context
     savedUsage.value = entry.usage
     originalPalette.value = { ...entry.originalPalette }
-    creative.value = entry.creative
+    // Entries saved before these choices existed get the old look.
+    creative.value = { ...entry.creative, ctaStyle: entry.creative.ctaStyle ?? 'pill', brandMark: entry.creative.brandMark ?? 'dot' }
     layout.value = entry.layout
     backdrop.value = entry.backdrop as Backdrop
     heroIndex.value = Math.min(entry.heroIndex, Math.max(0, photos.value.length - 1))
@@ -301,6 +314,7 @@ export const useStudio = createGlobalState(() => {
   }
 
   return {
+    logoImage,
     form, photos, heroIndex, heroPhoto, creative, isSample, layout, backdrop, illustration, originalPalette, angle, history, activeSize, seed,
     webSearch,
     loading, status, error, orderedSizes, maxPhotos: MAX_PHOTOS,
