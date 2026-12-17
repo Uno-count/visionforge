@@ -3,6 +3,15 @@ import type { PhotoResponse } from '#shared/types/photo'
 import type { GenerationStatus, GenerationUsage } from '#shared/utils/pricing'
 import { formatUsd, IMAGE_MODEL_PRICES, imagePrice, USAGE_VERSION } from '#shared/utils/pricing'
 
+/** The v1 API takes enum names in `responseFormat.image`, not "1:1" / "1K". */
+const ASPECT_ENUM: Record<string, string> = {
+  '1:1': 'ASPECT_RATIO_ONE_BY_ONE', '2:3': 'ASPECT_RATIO_TWO_BY_THREE', '3:2': 'ASPECT_RATIO_THREE_BY_TWO',
+  '3:4': 'ASPECT_RATIO_THREE_BY_FOUR', '4:3': 'ASPECT_RATIO_FOUR_BY_THREE', '4:5': 'ASPECT_RATIO_FOUR_BY_FIVE',
+  '5:4': 'ASPECT_RATIO_FIVE_BY_FOUR', '9:16': 'ASPECT_RATIO_NINE_BY_SIXTEEN', '16:9': 'ASPECT_RATIO_SIXTEEN_BY_NINE',
+  '21:9': 'ASPECT_RATIO_TWENTY_ONE_BY_NINE',
+}
+const SIZE_ENUM: Record<string, string> = { '512': 'IMAGE_SIZE_FIVE_TWELVE', '1K': 'IMAGE_SIZE_ONE_K', '2K': 'IMAGE_SIZE_TWO_K', '4K': 'IMAGE_SIZE_FOUR_K' }
+
 interface GeminiPart { text?: string, inlineData?: { mimeType: string, data: string }, inline_data?: { mime_type: string, data: string } }
 interface GeminiReply {
   candidates?: { content?: { parts?: GeminiPart[] }, finishReason?: string }[]
@@ -20,7 +29,7 @@ export default defineEventHandler(async (event): Promise<PhotoResponse> => {
   const t0 = Date.now()
   const body = await readValidatedBody(event, b => photoRequestSchema.safeParse(b))
   if (!body.success) throw createError({ statusCode: 400, statusMessage: 'Invalid photo request', data: body.error.issues })
-  const { geminiApiKey, geminiImageModel: model, geminiImageSize: size } = useRuntimeConfig(event)
+  const { geminiApiKey, geminiImageModel: model, geminiImageSize: size, geminiBaseUrl } = useRuntimeConfig(event)
   if (!geminiApiKey) throw createError({ statusCode: 500, statusMessage: 'No Google AI key. Set NUXT_GEMINI_API_KEY in .env (get one at aistudio.google.com/apikey) and restart.' })
   const { prompt, aspect, references, business } = body.data
 
@@ -61,14 +70,14 @@ Photorealistic photograph, not an illustration. Do not add any text, letters, wa
 
   let reply: GeminiReply
   try {
-    reply = await $fetch<GeminiReply>(`${process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com'}/v1/models/${encodeURIComponent(model)}:generateContent`, {
+    reply = await $fetch<GeminiReply>(`${geminiBaseUrl}/v1/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       headers: { 'x-goog-api-key': geminiApiKey, 'content-type': 'application/json' },
       body: {
         contents: [{ parts: [{ text }, ...references.map(r => ({ inline_data: { mime_type: r.mediaType, data: r.data } }))] }],
         generationConfig: {
           responseModalities: ['IMAGE'],
-          responseFormat: { image: { aspectRatio: aspect, imageSize: size } },
+          responseFormat: { image: { aspectRatio: ASPECT_ENUM[aspect], ...(SIZE_ENUM[size] ? { imageSize: SIZE_ENUM[size] } : {}) } },
         },
       },
       timeout: 120_000,
