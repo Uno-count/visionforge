@@ -121,7 +121,7 @@ export const creativeSchema = z.object({
   })).describe('One caption per requested format, written natively for that platform.'),
   hashtags: z.array(z.string()).describe('6 to 10 hashtags, each starting with #.'),
   altText: z.string().describe('Alt text for the finished image, at most 30 words.'),
-  imagePrompt: z.string().describe('Detailed prompt a text-to-image model could use to create the hero photo.'),
+  imagePrompt: z.string().describe('Prompt for a photorealistic image model to create the hero photo that goes in your designs\' photo box (it is cropped to fit, so keep the subject centred; do not ask for empty space for text). Subject, setting, props, lighting, lens, mood. No text in the image.'),
   palette: z.object({ bg: z.string(), ink: z.string(), accent: z.string() }).describe('Hex colours (#rrggbb) for background, text and accent; ink must be readable on bg. Rules are in the prompt.'),
   layout: z.enum(layoutKeys).describe('Fallback template layout.'),
   designs: z.array(designSchema).describe('Your designs, each composed per canvas shape. Rules are in the prompt.'),

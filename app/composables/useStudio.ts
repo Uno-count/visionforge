@@ -3,6 +3,9 @@ import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import type { ClientContext, Creative, EstimateResponse, GenerateRequest, GenerateResponse, LayoutKey } from '#shared/types/creative'
 import type { SavedCreative, SavedCreativeInput, SavedCreativeSummary } from '#shared/types/history'
+import type { PhotoRequest, PhotoResponse, PhotoStatus } from '#shared/types/photo'
+import { PHOTO_ASPECTS } from '#shared/types/photo'
+import { aspectOf } from '#shared/utils/sizes'
 import type { AngleKey } from '#shared/utils/sizes'
 import type { Backdrop } from '~/utils/canvas'
 import { SOCIAL_SIZES } from '#shared/utils/sizes'
@@ -12,6 +15,8 @@ export interface Photo {
   name: string
   url: string
   img: HTMLImageElement
+  /** Made by the image model from Claude's prompt. */
+  ai?: boolean
 }
 
 const MAX_PHOTOS = 6
@@ -301,6 +306,58 @@ export const useStudio = createGlobalState(() => {
     error.value = ''
   }
 
+  // ---- Realistic hero photo from Claude's image prompt (Google's image model).
+  const photoStatus = ref<PhotoStatus | null>(null)
+  const generatingPhoto = ref(false)
+  if (import.meta.client) $fetch<PhotoStatus>('/api/photo').then((s) => { photoStatus.value = s }).catch(() => {})
+
+  /** The aspect the photo will be shown at: the photo box of the current design, else the canvas. */
+  function photoAspect(): PhotoRequest['aspect'] {
+    const size = SOCIAL_SIZES.find(s => s.key === activeSize.value) ?? SOCIAL_SIZES[0]!
+    const box = designCompositions().find(c => c.aspect === aspectOf(size.width, size.height))?.photo
+    const r = box && box.w > 0 && box.h > 0
+      ? (box.shape === 'circle' ? 1 : (box.w * size.width) / (box.h * size.height))
+      : size.width / size.height
+    const ratio = (a: string) => { const [w, h] = a.split(':').map(Number); return w! / h! }
+    return [...PHOTO_ASPECTS].sort((a, b) => Math.abs(Math.log(ratio(a) / r)) - Math.abs(Math.log(ratio(b) / r)))[0]!
+  }
+
+  async function generatePhoto() {
+    if (generatingPhoto.value) return
+    error.value = ''
+    generatingPhoto.value = true
+    try {
+      await waitForImages()
+      const logo = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(form.value.logo)
+      const references: PhotoRequest['references'] = [
+        ...(logo ? [{ mediaType: logo[1] as 'image/png', data: logo[2]! }] : []),
+        ...photos.value.filter(p => !p.ai && p.img.naturalWidth).slice(0, 3).map(p => ({ mediaType: 'image/jpeg' as const, data: imageToBase64(p.img) })),
+      ].slice(0, 4)
+      const res = await $fetch<PhotoResponse>('/api/photo', {
+        method: 'POST',
+        body: { prompt: creative.value.imagePrompt, aspect: photoAspect(), business: (savedContext.value ?? form.value).business, references } satisfies PhotoRequest,
+      })
+      const url = `data:${res.mediaType};base64,${res.data}`
+      const img = new Image()
+      img.src = url
+      await img.decode().catch(() => undefined)
+      // One AI photo at a time: a new one replaces the last.
+      const kept = photos.value.filter(p => !p.ai).slice(0, MAX_PHOTOS - 1)
+      photos.value = [...kept, { id: crypto.randomUUID(), name: 'AI photo', url, img, ai: true }]
+      heroIndex.value = photos.value.length - 1
+      toast.success(`Photo ready (${formatUsd(res.usage.totals.costUsd)})`)
+      if (savedId.value) queueSave(true)
+    }
+    catch (e) {
+      error.value = errorText(e, 'Could not make the photo.')
+      toast.error(error.value)
+    }
+    finally {
+      generatingPhoto.value = false
+      await spend.refresh()
+    }
+  }
+
   async function generate() {
     error.value = ''
     const c = form.value
@@ -356,7 +413,7 @@ export const useStudio = createGlobalState(() => {
     webSearch,
     loading, status, error, orderedSizes, maxPhotos: MAX_PHOTOS,
     estimate, estimating, estimateError, refreshEstimate,
-    savedId, renderInput, openSaved,
+    savedId, renderInput, openSaved, photoStatus, generatingPhoto, generatePhoto,
     addFiles, removePhoto, toggleSize, loadSample, clearForm, nextVariation, generate,
   }
 })

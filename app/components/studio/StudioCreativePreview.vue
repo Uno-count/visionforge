@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { DownloadIcon, PenLineIcon, RefreshCwIcon } from '@lucide/vue'
+import { CameraIcon, DownloadIcon, PenLineIcon, RefreshCwIcon } from '@lucide/vue'
 import { watchDebounced } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import type { LayoutKey } from '#shared/types/creative'
@@ -10,7 +10,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
-const { form, creative, layout, backdrop, illustration, backgrounds, designs, originalPalette, activeSize, seed, heroPhoto, photos, loading, orderedSizes, nextVariation, generate, estimate, renderInput, logoImage } = useStudio()
+const { form, creative, layout, backdrop, illustration, backgrounds, designs, originalPalette, activeSize, seed, heroPhoto, photos, loading, orderedSizes, nextVariation, generate, estimate, renderInput, logoImage, photoStatus, generatingPhoto, generatePhoto } = useStudio()
 const paletteEdited = computed(() => (['bg', 'ink', 'accent'] as const).some(k => creative.value.palette[k] !== originalPalette.value[k]))
 function resetPalette() { creative.value.palette = { ...originalPalette.value } }
 const newCopyTitle = computed(() => estimate.value?.estimate.costUsd != null ? `Writes a new take with Claude, about ${formatUsd(estimate.value.estimate.costUsd)}` : 'Writes a new take with Claude')
@@ -93,6 +93,13 @@ async function savePng() {
         </NativeSelect>
         <Button variant="outline" class="h-10 rounded-full" title="Free: changes layout, background and pattern" @click="nextVariation"><RefreshCwIcon /> Shuffle look</Button>
         <Button variant="outline" class="h-10 rounded-full" :disabled="loading" :title="newCopyTitle" @click="generate"><Spinner v-if="loading" /><PenLineIcon v-else /> New copy</Button>
+        <Button
+          variant="outline" class="h-10 rounded-full" :disabled="generatingPhoto || !creative.imagePrompt"
+          :title="photoStatus?.configured ? `Makes a realistic photo from the image prompt with ${photoStatus.model}${photoStatus.costUsd != null ? `, about ${formatUsd(photoStatus.costUsd)}` : ''}` : 'Needs a Google AI key: set NUXT_GEMINI_API_KEY in .env'"
+          @click="generatePhoto"
+        >
+          <Spinner v-if="generatingPhoto" /><CameraIcon v-else /> Photo<span v-if="photoStatus?.costUsd != null" class="text-muted-foreground">~{{ formatUsd(photoStatus.costUsd) }}</span>
+        </Button>
         <Button class="h-10 rounded-full font-semibold" @click="savePng"><DownloadIcon /> Save PNG</Button>
       </div>
     </div>
