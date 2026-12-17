@@ -743,23 +743,6 @@ export function renderCreative(canvas: HTMLCanvasElement, width: number, height:
         b.draw(pad, cy + chh + Math.max(pad * 0.7, (H - cy - chh - b.h) / 2))
       }
       visual(cx, cy, cw, chh, 44 * S)
-      const r = 40 * S
-      const ox = cx + cw - r - 24 * S
-      const oy = cy + r + 24 * S
-      ctx.fillStyle = pal.accent
-      ctx.beginPath()
-      ctx.arc(ox, oy, r, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.strokeStyle = textOn(pal.accent)
-      ctx.lineWidth = 4 * S
-      ctx.lineCap = 'round'
-      ctx.beginPath()
-      ctx.moveTo(ox - 12 * S, oy + 12 * S)
-      ctx.lineTo(ox + 12 * S, oy - 12 * S)
-      ctx.moveTo(ox - 6 * S, oy - 12 * S)
-      ctx.lineTo(ox + 12 * S, oy - 12 * S)
-      ctx.lineTo(ox + 12 * S, oy + 6 * S)
-      ctx.stroke()
       break
     }
     case 'poster': {
