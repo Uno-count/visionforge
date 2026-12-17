@@ -11,13 +11,13 @@ export const creativeFormat = betaZodOutputFormat(creativeSchema)
 export const EFFORT = 'medium' as const
 
 /** The parts of the Messages request that both token counting and generation send. */
-export function buildRequest({ context, images }: GenerateRequest) {
+export function buildRequest({ context, images, direction }: GenerateRequest) {
   const content: Anthropic.Beta.BetaContentBlockParam[] = [
     ...images.map(img => ({
       type: 'image' as const,
       source: { type: 'base64' as const, media_type: img.mediaType, data: img.data },
     })),
-    { type: 'text', text: buildUserPrompt(context, images.length) },
+    { type: 'text', text: buildUserPrompt(context, images.length, direction) },
   ]
   return {
     system: SYSTEM_PROMPT,

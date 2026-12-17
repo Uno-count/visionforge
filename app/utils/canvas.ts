@@ -9,6 +9,7 @@ export interface RenderInput {
   layout: LayoutKey
   brand: string
   seed: number
+  backdrop?: Backdrop
   photo?: HTMLImageElement | null
 }
 
@@ -86,37 +87,176 @@ function cover(ctx: Ctx, img: HTMLImageElement, x: number, y: number, w: number,
   ctx.drawImage(img, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih)
 }
 
-/** Branded abstract background used when no photo is available. */
-function art(ctx: Ctx, x: number, y: number, w: number, h: number, pal: Palette, seed: number) {
+/** Branded abstract backgrounds used when no photo is available. */
+export type Backdrop = 'glow' | 'mesh' | 'grid' | 'stripes' | 'dots' | 'waves' | 'burst'
+const BACKDROP_KEYS: Backdrop[] = ['glow', 'mesh', 'grid', 'stripes', 'dots', 'waves', 'burst']
+
+function blobs(ctx: Ctx, x: number, y: number, w: number, h: number, pal: Palette, R: () => number, n: number, strong: string, soft: string) {
+  const m = Math.max(w, h)
+  for (let i = 0; i < n; i++) {
+    const cx = x + w * (0.05 + R() * 0.95)
+    const cy = y + h * (0.05 + R() * 0.95)
+    const r = m * (0.3 + R() * 0.5)
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r)
+    const c = i % 2 ? pal.ink : pal.accent
+    g.addColorStop(0, c + (i % 2 ? soft : strong))
+    g.addColorStop(1, `${c}00`)
+    ctx.fillStyle = g
+    ctx.fillRect(x, y, w, h)
+  }
+}
+
+function art(ctx: Ctx, x: number, y: number, w: number, h: number, pal: Palette, seed: number, style: Backdrop = 'glow') {
   const R = rng(seed)
+  const m = Math.max(w, h)
   ctx.save()
   ctx.beginPath()
   ctx.rect(x, y, w, h)
   ctx.clip()
   ctx.fillStyle = pal.bg
   ctx.fillRect(x, y, w, h)
-  const m = Math.max(w, h)
-  for (let i = 0; i < 4; i++) {
-    const cx = x + w * (0.2 + R() * 0.8)
-    const cy = y + h * (0.1 + R() * 0.9)
-    const r = m * (0.35 + R() * 0.45)
-    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r)
-    const c = i % 2 ? pal.ink : pal.accent
-    g.addColorStop(0, c + (i % 2 ? '2a' : 'cc'))
-    g.addColorStop(1, `${c}00`)
-    ctx.fillStyle = g
-    ctx.fillRect(x, y, w, h)
-  }
-  ctx.strokeStyle = `${pal.ink}1c`
-  ctx.lineWidth = Math.max(1, m / 600)
-  const cx = x + w * (0.55 + R() * 0.4)
-  const cy = y + h * (0.2 + R() * 0.4)
-  for (let r = m * 0.08; r < m * 1.2; r += m * 0.06) {
-    ctx.beginPath()
-    ctx.arc(cx, cy, r, 0, Math.PI * 2)
-    ctx.stroke()
+
+  switch (style) {
+    case 'mesh': {
+      blobs(ctx, x, y, w, h, pal, R, 6, 'e6', '55')
+      break
+    }
+    case 'grid': {
+      const cols = 4 + Math.floor(R() * 4)
+      const cell = w / cols
+      const rows = Math.ceil(h / cell)
+      for (let i = 0; i < cols; i++) {
+        for (let j = 0; j < rows; j++) {
+          const v = R()
+          const cx = x + i * cell
+          const cy = y + j * cell
+          if (v < 0.16) {
+            ctx.fillStyle = pal.accent
+            ctx.fillRect(cx, cy, cell, cell)
+          }
+          else if (v < 0.3) {
+            ctx.fillStyle = `${pal.accent}cc`
+            ctx.beginPath()
+            ctx.arc(cx + cell / 2, cy + cell / 2, cell * 0.42, 0, Math.PI * 2)
+            ctx.fill()
+          }
+          else if (v < 0.42) {
+            ctx.fillStyle = `${pal.ink}22`
+            ctx.beginPath()
+            const corner = Math.floor(R() * 4)
+            const ox = cx + (corner % 2) * cell
+            const oy = cy + Math.floor(corner / 2) * cell
+            ctx.moveTo(ox, oy)
+            ctx.arc(ox, oy, cell, 0, Math.PI * 2)
+            ctx.fill()
+          }
+        }
+      }
+      ctx.strokeStyle = `${pal.ink}14`
+      ctx.lineWidth = Math.max(1, m / 800)
+      for (let i = 1; i < cols; i++) {
+        ctx.beginPath(); ctx.moveTo(x + i * cell, y); ctx.lineTo(x + i * cell, y + h); ctx.stroke()
+      }
+      for (let j = 1; j < rows; j++) {
+        ctx.beginPath(); ctx.moveTo(x, y + j * cell); ctx.lineTo(x + w, y + j * cell); ctx.stroke()
+      }
+      break
+    }
+    case 'stripes': {
+      const band = m * (0.05 + R() * 0.06)
+      const angle = (R() > 0.5 ? 1 : -1) * (Math.PI / 5 + R() * 0.3)
+      ctx.translate(x + w / 2, y + h / 2)
+      ctx.rotate(angle)
+      for (let i = -m * 1.5, k = 0; i < m * 1.5; i += band, k++) {
+        if (k % 3 === 0) ctx.fillStyle = pal.accent
+        else if (k % 3 === 1) ctx.fillStyle = `${pal.ink}12`
+        else continue
+        ctx.fillRect(i, -m * 1.5, band * (k % 3 === 0 ? 0.6 : 1), m * 3)
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      const g = ctx.createLinearGradient(x, y, x, y + h)
+      g.addColorStop(0, `${pal.bg}00`)
+      g.addColorStop(1, `${pal.bg}aa`)
+      ctx.fillStyle = g
+      ctx.fillRect(x, y, w, h)
+      break
+    }
+    case 'dots': {
+      const step = m / (34 + Math.floor(R() * 14))
+      const fx = x + w * (0.3 + R() * 0.7)
+      const fy = y + h * (0.1 + R() * 0.5)
+      ctx.fillStyle = pal.accent
+      for (let px = x; px < x + w + step; px += step) {
+        for (let py = y; py < y + h + step; py += step) {
+          const d = Math.hypot(px - fx, py - fy) / (m * 0.9)
+          const r = step * 0.48 * Math.max(0, 1 - d)
+          if (r < 0.4) continue
+          ctx.beginPath()
+          ctx.arc(px, py, r, 0, Math.PI * 2)
+          ctx.fill()
+        }
+      }
+      break
+    }
+    case 'waves': {
+      blobs(ctx, x, y, w, h, pal, R, 2, '66', '22')
+      const lines = 14 + Math.floor(R() * 10)
+      const amp = h * (0.03 + R() * 0.05)
+      const freq = (1.2 + R() * 1.8) * Math.PI * 2 / w
+      const phase = R() * Math.PI * 2
+      ctx.lineWidth = Math.max(1.5, m / 420)
+      for (let i = 0; i < lines; i++) {
+        const base = y + h * (0.15 + (i / lines) * 0.95)
+        ctx.strokeStyle = i % 4 === 0 ? pal.accent : `${pal.ink}26`
+        ctx.beginPath()
+        for (let px = x; px <= x + w; px += w / 120) {
+          const py = base + Math.sin(px * freq + phase + i * 0.35) * amp * (1 + i / lines)
+          px === x ? ctx.moveTo(px, py) : ctx.lineTo(px, py)
+        }
+        ctx.stroke()
+      }
+      break
+    }
+    case 'burst': {
+      const cx = x + w * (R() > 0.5 ? 0.85 : 0.15)
+      const cy = y + h * (0.15 + R() * 0.25)
+      const rays = 18 + Math.floor(R() * 14)
+      for (let i = 0; i < rays; i++) {
+        if (i % 2) continue
+        const a0 = (i / rays) * Math.PI * 2
+        const a1 = ((i + 1) / rays) * Math.PI * 2
+        ctx.fillStyle = i % 4 === 0 ? `${pal.accent}55` : `${pal.ink}10`
+        ctx.beginPath()
+        ctx.moveTo(cx, cy)
+        ctx.lineTo(cx + Math.cos(a0) * m * 2, cy + Math.sin(a0) * m * 2)
+        ctx.lineTo(cx + Math.cos(a1) * m * 2, cy + Math.sin(a1) * m * 2)
+        ctx.closePath()
+        ctx.fill()
+      }
+      ctx.fillStyle = pal.accent
+      ctx.beginPath()
+      ctx.arc(cx, cy, m * 0.09, 0, Math.PI * 2)
+      ctx.fill()
+      break
+    }
+    default: {
+      blobs(ctx, x, y, w, h, pal, R, 4, 'cc', '2a')
+      ctx.strokeStyle = `${pal.ink}1c`
+      ctx.lineWidth = Math.max(1, m / 600)
+      const cx = x + w * (0.55 + R() * 0.4)
+      const cy = y + h * (0.2 + R() * 0.4)
+      for (let r = m * 0.08; r < m * 1.2; r += m * 0.06) {
+        ctx.beginPath()
+        ctx.arc(cx, cy, r, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+    }
   }
   ctx.restore()
+}
+
+export function nextBackdrop(current: Backdrop): Backdrop {
+  return BACKDROP_KEYS[(BACKDROP_KEYS.indexOf(current) + 1) % BACKDROP_KEYS.length]!
 }
 
 interface BlockOpts { headSize?: number, maxLines?: number, subSize?: number, subLines?: number }
@@ -205,7 +345,7 @@ export function renderCreative(canvas: HTMLCanvasElement, width: number, height:
     rrect(ctx, x, y, w, h, r)
     ctx.clip()
     if (photo) cover(ctx, photo, x, y, w, h)
-    else art(ctx, x, y, w, h, pal, input.seed)
+    else art(ctx, x, y, w, h, pal, input.seed, input.backdrop)
     ctx.restore()
   }
 
@@ -282,7 +422,12 @@ export function renderCreative(canvas: HTMLCanvasElement, width: number, height:
       break
     }
     case 'poster': {
-      art(ctx, 0, 0, W, H, { ...pal, accent: pal.bg }, input.seed)
+      art(ctx, 0, 0, W, H, { ...pal, accent: input.backdrop && input.backdrop !== 'glow' ? pal.accent : pal.bg }, input.seed, input.backdrop)
+      if (input.backdrop && input.backdrop !== 'glow') {
+        // Keep the giant headline readable over busier patterns.
+        ctx.fillStyle = `${pal.bg}b3`
+        ctx.fillRect(0, 0, W, H)
+      }
       brandTag(ctx, input.brand, pad, pad, S, pal.ink, pal.accent)
       const cs = landscape ? H * 0.62 : Math.min(W, H) * 0.44
       const cx = W - pad - cs

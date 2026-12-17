@@ -1,6 +1,8 @@
 import { createGlobalState, useLocalStorage, watchDebounced } from '@vueuse/core'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import type { ClientContext, Creative, EstimateResponse, GenerateRequest, GenerateResponse, LayoutKey } from '#shared/types/creative'
+import type { AngleKey } from '#shared/utils/sizes'
+import type { Backdrop } from '~/utils/canvas'
 import { SOCIAL_SIZES } from '#shared/utils/sizes'
 
 export interface Photo {
@@ -23,6 +25,11 @@ export const useStudio = createGlobalState(() => {
   const creative = ref<Creative>(structuredClone(SAMPLE_CREATIVE))
   const isSample = ref(true)
   const layout = ref<LayoutKey>(SAMPLE_CREATIVE.layout)
+  const backdrop = ref<Backdrop>(SAMPLE_CREATIVE.backdrop)
+  /** The idea to build the next creative around. */
+  const angle = ref<AngleKey>('auto')
+  /** Headlines already generated for this client in this session, so the next run goes somewhere new. */
+  const history = ref<string[]>([])
   const activeSize = ref(form.value.sizes[0] ?? 'ig-square')
   const seed = ref(hashString(SAMPLE_CREATIVE.headline))
   const loading = ref(false)
@@ -69,6 +76,7 @@ export const useStudio = createGlobalState(() => {
 
   function nextVariation() {
     seed.value = (seed.value * 7919 + 17) >>> 0
+    backdrop.value = nextBackdrop(backdrop.value)
     const keys: LayoutKey[] = ['overlay', 'split', 'frame', 'poster']
     layout.value = keys[(keys.indexOf(layout.value) + 1) % keys.length]!
     if (photos.value.length > 1) heroIndex.value = (heroIndex.value + 1) % photos.value.length
@@ -83,7 +91,7 @@ export const useStudio = createGlobalState(() => {
     const images: GenerateRequest['images'] = photos.value
       .filter(p => p.img.naturalWidth)
       .map(p => ({ mediaType: 'image/jpeg', data: imageToBase64(p.img) }))
-    return { context: form.value, images }
+    return { context: form.value, images, direction: { angle: angle.value, avoid: history.value.slice(-8) } }
   }
 
   const errorText = (e: unknown, fallback: string) => {
@@ -121,7 +129,10 @@ export const useStudio = createGlobalState(() => {
   }
 
   if (import.meta.client)
-    watchDebounced([form, photos], refreshEstimate, { deep: true, debounce: 1200 })
+    watchDebounced([form, photos, angle, history], refreshEstimate, { deep: true, debounce: 1200 })
+
+  // A different client starts a fresh history.
+  watch(() => form.value.business.trim().toLowerCase(), () => { history.value = [] })
 
   async function generate() {
     error.value = ''
@@ -140,6 +151,8 @@ export const useStudio = createGlobalState(() => {
       creative.value = result
       isSample.value = false
       layout.value = result.layout
+      backdrop.value = result.backdrop
+      history.value = [...history.value, result.headline].slice(-8)
       seed.value = hashString(result.headline)
       if (result.photoIndex !== null && result.photoIndex >= 0 && result.photoIndex < photos.value.length)
         heroIndex.value = result.photoIndex
@@ -158,7 +171,7 @@ export const useStudio = createGlobalState(() => {
   }
 
   return {
-    form, photos, heroIndex, heroPhoto, creative, isSample, layout, activeSize, seed,
+    form, photos, heroIndex, heroPhoto, creative, isSample, layout, backdrop, angle, history, activeSize, seed,
     loading, status, error, orderedSizes, maxPhotos: MAX_PHOTOS,
     estimate, estimating, estimateError, refreshEstimate,
     addFiles, removePhoto, toggleSize, loadSample, clearForm, nextVariation, generate,

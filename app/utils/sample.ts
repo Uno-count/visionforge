@@ -40,6 +40,7 @@ export const SAMPLE_CREATIVE: Creative = {
   imagePrompt: 'Moody close-up of a ceramic cup of black coffee on a dark walnut table at night, steam catching warm tungsten light, a curl of orange peel and a square of dark chocolate beside it, shallow depth of field, 50mm lens, rich browns and ember-orange highlights, cozy premium café atmosphere, editorial food photography.',
   palette: { bg: '#1b1410', ink: '#f4ede4', accent: '#ff6a1f' },
   layout: 'frame',
+  backdrop: 'glow',
   photoIndex: null,
   rationale: 'Sample result: a warm, premium launch message built around the blend name, with the accent colour carrying the "ember" idea.',
 }

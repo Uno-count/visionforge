@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { DownloadIcon, RefreshCwIcon } from '@lucide/vue'
+import { DownloadIcon, PenLineIcon, RefreshCwIcon } from '@lucide/vue'
 import { watchDebounced } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import type { LayoutKey } from '#shared/types/creative'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
-const { form, creative, layout, activeSize, seed, heroPhoto, photos, loading, orderedSizes, nextVariation } = useStudio()
+const { form, creative, layout, backdrop, activeSize, seed, heroPhoto, photos, loading, orderedSizes, nextVariation, generate, estimate } = useStudio()
+const newCopyTitle = computed(() => estimate.value?.estimate.costUsd != null ? `Writes a new take with Claude, about ${formatUsd(estimate.value.estimate.costUsd)}` : 'Writes a new take with Claude')
 const canvas = ref<HTMLCanvasElement>()
 const size = computed(() => sizeByKey(activeSize.value))
 
@@ -22,7 +25,7 @@ const hashtags = computed(() => creative.value.hashtags.map(h => `#${h.replace(/
 
 function inputFor(): RenderInput {
   const c = creative.value
-  return { headline: c.headline, subline: c.subline, cta: c.cta, palette: c.palette, layout: layout.value, brand: form.value.business.trim(), seed: seed.value, photo: heroPhoto.value }
+  return { headline: c.headline, subline: c.subline, cta: c.cta, palette: c.palette, layout: layout.value, brand: form.value.business.trim(), seed: seed.value, backdrop: backdrop.value, photo: heroPhoto.value }
 }
 
 async function draw() {
@@ -33,7 +36,7 @@ async function draw() {
 }
 
 onMounted(draw)
-watchDebounced([creative, layout, activeSize, seed, heroPhoto, photos, () => form.value.business], draw, { deep: true, debounce: 60 })
+watchDebounced([creative, layout, backdrop, activeSize, seed, heroPhoto, photos, () => form.value.business], draw, { deep: true, debounce: 60 })
 
 const layoutModel = computed({
   get: () => layout.value,
@@ -79,7 +82,11 @@ async function savePng() {
         <ToggleGroupItem v-for="l in LAYOUTS" :key="l.key" :value="l.key" :class="pill">{{ l.name }}</ToggleGroupItem>
       </ToggleGroup>
       <div class="flex flex-wrap gap-2">
-        <Button variant="outline" class="h-10 rounded-full" @click="nextVariation"><RefreshCwIcon /> New variation</Button>
+        <NativeSelect v-model="backdrop" aria-label="Background" class="h-10 w-32 rounded-full text-[13px]">
+          <NativeSelectOption v-for="b in BACKDROPS" :key="b.key" :value="b.key">{{ b.name }}</NativeSelectOption>
+        </NativeSelect>
+        <Button variant="outline" class="h-10 rounded-full" title="Free: changes layout, background and pattern" @click="nextVariation"><RefreshCwIcon /> Shuffle look</Button>
+        <Button variant="outline" class="h-10 rounded-full" :disabled="loading" :title="newCopyTitle" @click="generate"><Spinner v-if="loading" /><PenLineIcon v-else /> New copy</Button>
         <Button class="h-10 rounded-full font-semibold" @click="savePng"><DownloadIcon /> Save PNG</Button>
       </div>
     </div>

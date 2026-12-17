@@ -7,7 +7,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
-const { form, loading, status, error, generate } = useStudio()
+const { form, loading, status, error, generate, angle, history } = useStudio()
 
 const pill = 'h-9 rounded-full border border-input px-3.5 text-sm font-normal hover:border-foreground hover:bg-transparent hover:text-foreground data-[state=on]:border-foreground data-[state=on]:bg-foreground data-[state=on]:text-background'
 const colorFields = [
@@ -23,6 +23,11 @@ function setHex(key: (typeof colorFields)[number]['key'], el: HTMLInputElement, 
   if (/^[0-9a-f]{6}$/i.test(full)) form.value.colors[key] = `#${full.toLowerCase()}`
   el.value = form.value.colors[key]
 }
+const angleModel = computed({
+  get: () => angle.value,
+  set: (v: unknown) => { angle.value = (ANGLES.find(a => a.key === v)?.key) ?? 'auto' },
+})
+const angleHint = computed(() => ANGLES.find(a => a.key === angle.value)?.hint ?? '')
 const goal = computed({
   get: () => form.value.goal,
   set: (v: unknown) => { form.value.goal = typeof v === 'string' ? v : '' },
@@ -90,6 +95,12 @@ const voice = computed({
         </StudioField>
       </div>
       <StudioField label="Avoid" for="avoid"><Input id="avoid" v-model="form.avoid" class="h-11 text-base" placeholder="Words, styles or claims to stay away from" /></StudioField>
+      <StudioField label="Creative angle">
+        <ToggleGroup v-model="angleModel" type="single" :spacing="2" class="flex-wrap justify-start">
+          <ToggleGroupItem v-for="a in ANGLES" :key="a.key" :value="a.key" :class="pill">{{ a.name }}</ToggleGroupItem>
+        </ToggleGroup>
+        <p class="mt-1.5 text-[13px] text-muted-foreground">{{ angleHint }}</p>
+      </StudioField>
     </StudioFormSection>
 
     <StudioFormSection :step="5" title="Reference photos" :icon="ImagesIcon">
@@ -105,9 +116,10 @@ const voice = computed({
       <Button type="submit" size="lg" :disabled="loading" class="h-12 rounded-full bg-brand px-6 text-base font-semibold text-brand-foreground hover:bg-brand/90">
         <Spinner v-if="loading" />
         <WandSparklesIcon v-else />
-        Generate content
+        {{ history.length ? 'Generate a new take' : 'Generate content' }}
       </Button>
       <span role="status" class="text-sm" :class="error ? 'text-destructive' : 'text-muted-foreground'">{{ error || status }}</span>
+      <span v-if="history.length && !loading && !error" class="basis-full text-[13px] text-muted-foreground">The next run steers away from {{ history.length === 1 ? 'the last headline' : `the last ${history.length} headlines` }}.</span>
     </div>
   </form>
 </template>

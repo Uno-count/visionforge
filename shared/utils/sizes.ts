@@ -34,3 +34,31 @@ export const LAYOUTS = [
   { key: 'frame', name: 'Frame' },
   { key: 'poster', name: 'Poster' },
 ] as const
+
+/** Creative angles: the idea a creative is built around. "auto" lets Claude choose. */
+export const ANGLES = [
+  { key: 'auto', name: 'Surprise me', hint: 'Pick the angle that fits best, and a different one from earlier versions.' },
+  { key: 'benefit', name: 'Benefit first', hint: 'Lead with the single biggest benefit for this audience.' },
+  { key: 'story', name: 'Behind the scenes', hint: 'Show the people, craft or process behind the offer.' },
+  { key: 'sensory', name: 'Sensory', hint: 'Make the reader taste, feel, hear or smell it.' },
+  { key: 'curiosity', name: 'Curiosity hook', hint: 'Open with a question or a surprising line that makes people stop.' },
+  { key: 'problem', name: 'Problem and fix', hint: 'Name a small, real frustration the audience has, then the offer as the fix.' },
+  { key: 'moment', name: 'Seasonal moment', hint: 'Tie it to the current season, holiday or cultural moment for this audience.' },
+  { key: 'community', name: 'Local and community', hint: 'Lean on local pride, belonging and the people who come back.' },
+  { key: 'playful', name: 'Playful', hint: 'Use wit or wordplay, still in the brand voice.' },
+  { key: 'urgency', name: 'Limited time', hint: 'Create urgency, but only with dates or limits that are in the context.' },
+  { key: 'bold', name: 'Bold statement', hint: 'A confident, almost manifesto-like one-liner.' },
+] as const
+export type AngleKey = (typeof ANGLES)[number]['key']
+
+/** Backgrounds drawn when there's no photo (and behind the poster layout). */
+export const BACKDROPS = [
+  { key: 'glow', name: 'Glow' },
+  { key: 'mesh', name: 'Mesh' },
+  { key: 'grid', name: 'Grid' },
+  { key: 'stripes', name: 'Stripes' },
+  { key: 'dots', name: 'Halftone' },
+  { key: 'waves', name: 'Waves' },
+  { key: 'burst', name: 'Burst' },
+] as const
+export type BackdropKey = (typeof BACKDROPS)[number]['key']
