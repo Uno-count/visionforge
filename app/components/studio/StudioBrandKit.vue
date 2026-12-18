@@ -6,8 +6,10 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
+import { contrastRatio } from '#shared/utils/brand'
+import { TYPEFACES } from '~/utils/canvas'
 
-const { brandKit, brandKits, proposing, useBrandKit, newBrandKit, saveBrandKit, deleteBrandKit, proposeBrandKit } = useStudio()
+const { brandKit, brandKits, proposing, proposals, pickDirection, useBrandKit, newBrandKit, saveBrandKit, deleteBrandKit, proposeBrandKit } = useStudio()
 
 const PALETTE_FIELDS = [
   { key: 'bg', label: 'Background' },
@@ -33,7 +35,18 @@ function setNameStyle(key: keyof BrandStyle, v: unknown) {
 const select = 'h-9 rounded-full text-[13px]'
 /** A saved kit stays folded away; a new or just-proposed one opens for review. */
 const editing = ref(false)
-watch(proposing, (v) => { if (!v) editing.value = true })
+const fontName = (k: string) => TYPEFACE_OPTIONS.find(t => t.key === k)?.name ?? k
+function pick(i: number) { pickDirection(i); editing.value = true }
+/** Readability of the kit's colours: text on both backgrounds. */
+const warnings = computed(() => {
+  const p = brandKit.value?.system.palette
+  if (!p) return []
+  const out: string[] = []
+  if (contrastRatio(p.ink, p.bg) < 4.5) out.push('Text is hard to read on the background.')
+  if (contrastRatio(p.ink, p.alt) < 4.5 && contrastRatio(p.bg, p.alt) < 4.5) out.push('Neither the text colour nor the background reads well on the second background.')
+  if (contrastRatio(p.accent, p.bg) < 1.6) out.push('The accent barely shows on the background.')
+  return out
+})
 watch(() => brandKit.value?.id, () => { editing.value = false })
 const open = computed(() => !!brandKit.value && (!brandKit.value.id || editing.value))
 </script>
@@ -56,11 +69,26 @@ const open = computed(() => !!brandKit.value && (!brandKit.value.id || editing.v
         <span v-for="c in Object.values(brandKit.system.palette)" :key="c" class="size-4 rounded-full border" :style="{ background: c }" />
       </span>
     </div>
-    <p v-if="!brandKit" class="mt-2 text-[13px] text-muted-foreground">
+    <div v-if="proposals.length" class="mt-4 grid gap-3 sm:grid-cols-3">
+      <button v-for="(d, i) in proposals" :key="i" type="button" class="grid gap-2 rounded-[14px] border p-3 text-left hover:border-foreground" @click="pick(i)">
+        <span class="flex overflow-hidden rounded-[10px] border">
+          <span class="flex h-20 flex-1 items-end p-2" :style="{ background: d.system.palette.bg, color: d.system.palette.ink }">
+            <span class="text-[20px] leading-none" :style="{ fontFamily: `'${TYPEFACES[d.system.typeface]?.family}'`, fontWeight: TYPEFACES[d.system.typeface]?.weight }">{{ d.system.headlineCase === 'upper' ? 'AA' : 'Aa' }}</span>
+          </span>
+          <span class="w-8" :style="{ background: d.system.palette.alt }" />
+          <span class="w-4" :style="{ background: d.system.palette.accent }" />
+        </span>
+        <span class="text-sm font-medium">{{ d.name }}</span>
+        <span class="text-[12px] text-muted-foreground">{{ fontName(d.system.typeface) }} · {{ d.system.background === 'flat' ? 'flat colour' : 'illustrated' }}</span>
+        <span class="line-clamp-3 text-[12px] text-muted-foreground">{{ d.system.concept }}</span>
+      </button>
+      <p class="text-[12px] text-muted-foreground sm:col-span-3">Pick a direction to use and edit it.</p>
+    </div>
+    <p v-if="!brandKit && !proposals.length" class="mt-2 text-[13px] text-muted-foreground">
       A brand kit keeps a client's posts consistent: their concept, what they want to show, and fixed colours, type and details. Pick one, start one, or let Claude propose one from the brief, photos and logo.
     </p>
 
-    <div v-else-if="open" class="mt-4 grid gap-4">
+    <div v-if="brandKit && open" class="mt-4 grid gap-4">
       <StudioField label="Kit name" for="kit-name"><Input id="kit-name" v-model="brandKit.name" class="h-10" /></StudioField>
       <StudioField label="Concept: what the brand stands for and the world its posts live in" for="kit-concept">
         <Textarea id="kit-concept" v-model="brandKit.system.concept" rows="2" placeholder="e.g. Modern Saudi coffee culture, warm and social, made for sharing" />
@@ -75,6 +103,11 @@ const open = computed(() => !!brandKit.value && (!brandKit.value.id || editing.v
           <StudioColorInput v-for="c in PALETTE_FIELDS" :key="c.key" v-model="brandKit.system.palette[c.key]" :label="c.label" size="sm" />
         </div>
       </div>
+
+      <p v-for="w in warnings" :key="w" class="-mt-2 text-[12px] text-destructive">{{ w }}</p>
+      <StudioField label="Brand guidelines: photography, layout and details, one rule per line" for="kit-notes">
+        <Textarea id="kit-notes" v-model="brandKit.system.designNotes" rows="3" placeholder="e.g. Product held in hand on the flat background&#10;Headline top left, product bottom right&#10;One small pill tag per post, never stickers" />
+      </StudioField>
 
       <div class="flex flex-wrap items-end gap-3">
         <label class="grid gap-1 text-xs text-muted-foreground">Headline font

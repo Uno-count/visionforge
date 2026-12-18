@@ -12,6 +12,7 @@ import { DEFAULT_BRAND_SYSTEM } from '#shared/types/brand'
 
 /** The brand kit in use: a saved one (with its id) or a new one not saved yet. */
 export type BrandKitDraft = BrandKitInput & { id?: string }
+export interface BrandDirectionOption { name: string, rationale: string, system: BrandKitInput['system'] }
 
 const PROFILE_KEYS = ['business', 'industry', 'about', 'voice', 'keywords', 'audience', 'avoid', 'language', 'logo'] as const
 
@@ -36,6 +37,15 @@ export const useStudio = createGlobalState(() => {
   const brandKit = useLocalStorage<BrandKitDraft | null>('visionforge:brand-kit:v1', null, { initOnMounted: true, serializer: StorageSerializers.object })
   const brandKits = ref<BrandKit[]>([])
   const proposing = ref(false)
+  /** Claude's proposed directions, shown until one is picked. */
+  const proposals = ref<BrandDirectionOption[]>([])
+  function pickDirection(i: number) {
+    const d = proposals.value[i]
+    if (!d) return
+    const prev = brandKit.value
+    brandKit.value = { ...(prev ?? { name: form.value.business.trim() || 'New brand', profile: profileFromForm() }), system: toRawValue(d.system) }
+    proposals.value = []
+  }
 
   async function loadBrandKits() {
     try { brandKits.value = await $fetch<BrandKit[]>('/api/brands') }
@@ -86,10 +96,9 @@ export const useStudio = createGlobalState(() => {
     proposing.value = true
     try {
       const { images } = await requestBody()
-      const res = await $fetch<{ system: BrandKitInput['system'], rationale: string, costUsd: number }>('/api/brands/propose', { method: 'POST', body: { context: form.value, images } })
-      const prev = brandKit.value
-      brandKit.value = { ...(prev ?? { name: form.value.business.trim() || 'New brand', profile: profileFromForm() }), system: res.system }
-      toast.success(`Brand kit proposed (${formatUsd(res.costUsd)}). Edit it, then save.`, { description: res.rationale })
+      const res = await $fetch<{ directions: BrandDirectionOption[], costUsd: number }>('/api/brands/propose', { method: 'POST', body: { context: form.value, images } })
+      proposals.value = res.directions
+      toast.success(`${res.directions.length} brand directions proposed (${formatUsd(res.costUsd)}). Pick one, then save.`)
     }
     catch (e) { toast.error(errorText(e, 'Could not propose a brand kit.')) }
     finally {
@@ -440,7 +449,7 @@ export const useStudio = createGlobalState(() => {
 
   return {
     logoImage,
-    mode, brandKit, brandKits, proposing, loadBrandKits, useBrandKit, newBrandKit, saveBrandKit, deleteBrandKit, proposeBrandKit,
+    mode, brandKit, brandKits, proposing, proposals, pickDirection, loadBrandKits, useBrandKit, newBrandKit, saveBrandKit, deleteBrandKit, proposeBrandKit,
     form, photos, heroIndex, heroPhoto, creative, isSample, layout, backdrop, illustration, backgrounds, designs, originalPalette, angle, history, activeSize, seed,
     webSearch,
     loading, status, error, orderedSizes, maxPhotos: MAX_PHOTOS,
