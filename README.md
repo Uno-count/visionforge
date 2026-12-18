@@ -7,14 +7,16 @@ AI content studio that turns a client's context (business, brand, audience, crea
 ## Run it
 
 ```bash
-npm install
+bun install
 cp .env.example .env          # add your key: NUXT_ANTHROPIC_API_KEY=sk-ant-...
-npm run dev                   # http://localhost:3000
+bun run dev                   # http://localhost:3000
 ```
 
 For local development you can skip the key and sign in instead: `ant auth login` (the SDK picks the profile up automatically). Get a key at https://platform.claude.com if you prefer `.env`.
 
-Other scripts: `npm run build`, `npm run preview`, `npx nuxi typecheck`.
+Other scripts: `bun run build`, `bun run preview`, `bunx nuxi typecheck`.
+
+The project uses [Bun](https://bun.sh) as its package manager (`bun.lock`).
 
 ## How it works
 
