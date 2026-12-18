@@ -48,10 +48,19 @@ export const layoutKeys = ['overlay', 'split', 'frame', 'poster'] as const
 export const backdropKeys = ['glow', 'mesh', 'grid', 'stripes', 'dots', 'waves', 'burst'] as const
 export const typefaceKeys = ['modern', 'editorial', 'friendly', 'classic', 'condensed'] as const
 export const ctaStyleKeys = ['pill', 'block', 'outline', 'underline', 'ticket', 'brutal', 'arrow'] as const
-export const brandMarkKeys = ['dot', 'wordmark', 'boxed', 'bar', 'monogram'] as const
 export type TypefaceKey = typeof typefaceKeys[number]
 export type CtaStyle = typeof ctaStyleKeys[number]
-export type BrandMark = typeof brandMarkKeys[number]
+/** How the business name is drawn when there is no logo. */
+export const brandStyleSchema = z.object({
+  font: z.enum(['headline', 'body']).describe('"headline": the headline typeface; "body": the clean sans.'),
+  weight: z.enum(['regular', 'bold']),
+  upper: z.boolean(),
+  spacing: z.enum(['tight', 'normal', 'wide']).describe('Letter spacing; "wide" suits uppercase.'),
+  color: z.enum(['ink', 'accent']),
+  frame: z.enum(['none', 'boxed', 'bar', 'underline', 'monogram']).describe('Optional device around the name. "none" for just the name.'),
+})
+export type BrandStyle = z.infer<typeof brandStyleSchema>
+export const DEFAULT_BRAND_STYLE: BrandStyle = { font: 'body', weight: 'bold', upper: false, spacing: 'normal', color: 'ink', frame: 'none' }
 /** What the preview shows: one of Claude's designs ("design-0", "design-1"...) or a fallback template. */
 export type TemplateKey = typeof layoutKeys[number]
 export type LayoutKey = TemplateKey | `design-${number}`
@@ -79,7 +88,7 @@ export const compositionSchema = z.object({
   headline: z.object({ ...box, align, upper: z.boolean() }),
   subline: z.object({ ...box, align }).nullable(),
   cta: z.object({ x: z.number(), y: z.number(), align }).describe('Anchor point of the button: x is its left, centre or right edge per align; y is its top.'),
-  brand: z.object({ x: z.number(), y: z.number(), align }).describe('Anchor of the logo or name: x per align, y is its top.'),
+  brand: z.object({ x: z.number(), y: z.number(), align, size: z.number().optional() }).describe('Anchor of the logo or name: x per align, y is its top. size: cap height of the name as a fraction of the shorter canvas side.'),
   panels: z.array(z.object({
     ...box,
     color: z.enum(swatchKeys),
@@ -131,7 +140,7 @@ export const creativeSchema = z.object({
   altBackgrounds: z.array(backgroundSchema).describe('Two more backgrounds with a different idea each. Rules are in the prompt.'),
   typeface: z.enum(typefaceKeys).describe('Headline typeface that fits the brand voice.'),
   ctaStyle: z.enum(ctaStyleKeys).describe('Button style that fits the brand and offer. Options are in the prompt.'),
-  brandMark: z.enum(brandMarkKeys).describe('How the business name is shown when there is no logo. Options are in the prompt.'),
+  brandStyle: brandStyleSchema.describe('How the business name is designed when there is no logo. Rules are in the prompt.'),
   photoIndex: z.number().int().nullable().describe('Index of the best reference photo, or null if none were given.'),
   rationale: z.string().describe('One sentence on how the context shaped these choices.'),
   trendNotes: z.string().describe('One or two sentences on which current trends or signals you used and how, or an empty string if none were given.'),

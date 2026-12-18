@@ -1,4 +1,4 @@
-import type { BrandMark, Composition, CtaStyle, LayoutKey, TemplateKey, TypefaceKey } from '#shared/types/creative'
+import type { BrandStyle, Composition, CtaStyle, LayoutKey, TemplateKey, TypefaceKey } from '#shared/types/creative'
 import { aspectOf } from '#shared/utils/sizes'
 
 export interface Palette { bg: string, ink: string, accent: string }
@@ -16,7 +16,8 @@ export interface RenderInput {
   illustration?: HTMLImageElement | null
   photo?: HTMLImageElement | null
   ctaStyle?: CtaStyle
-  brandMark?: BrandMark
+  /** How the business name is drawn when there is no logo. */
+  brandStyle?: BrandStyle
   /** Claude's own compositions, one per canvas shape, used by the "composed" layout. */
   compositions?: Composition[]
   /** Template layout used when the chosen design has no composition for this shape. */
@@ -395,7 +396,7 @@ function fittedBlock(ctx: Ctx, t: { headline?: string, subline?: string, cta?: s
 
 /** Per-render choices, set at the start of renderCreative (like HEAD). */
 let CTA: CtaStyle = 'pill'
-let MARK: BrandMark = 'dot'
+let BRAND: BrandStyle = { font: 'body', weight: 'bold', upper: false, spacing: 'normal', color: 'ink', frame: 'none' }
 let LOGO: HTMLImageElement | null = null
 
 const arrowNE = (ctx: Ctx, x: number, y: number, s: number) => {
@@ -575,108 +576,103 @@ function logoLum(img: HTMLImageElement): number {
   return v
 }
 
-/** The logo if there is one, else the business name in the brand mark Claude chose. */
-function brandTag(ctx: Ctx, name: string, x: number, y: number, S: number, ink: string, accent: string) {
+/** Default name size (px at 1080) when a design gives none. */
+const NAME_PX = 28
+
+/**
+ * The logo if there is one, else the business name in the style Claude designed:
+ * measured once, then drawn with its top-left at (x, y).
+ */
+function brandMark(ctx: Ctx, name: string, S: number, size?: number) {
+  const px = size ?? NAME_PX * S
   if (LOGO && LOGO.naturalWidth) {
-    const maxH = 58 * S
-    const maxW = 280 * S
-    const sc = Math.min(maxH / LOGO.naturalHeight, maxW / LOGO.naturalWidth)
+    const sc = Math.min(px * 2.1 / LOGO.naturalHeight, px * 10 / LOGO.naturalWidth)
     const w = LOGO.naturalWidth * sc
     const h = LOGO.naturalHeight * sc
-    // `ink` is light on dark backgrounds. A logo that would vanish gets a chip behind it.
-    const darkBg = lum(ink) > 0.5
-    const l = logoLum(LOGO)
-    const needsChip = (darkBg && l < 0.3) || (!darkBg && l > 0.75)
-    const top = y - 10 * S
-    if (needsChip) {
-      const p = 14 * S
-      rrect(ctx, x - p, top - p * 0.7, w + 2 * p, h + 1.4 * p, 14 * S)
-      ctx.fillStyle = darkBg ? '#ffffff' : '#141416'
-      ctx.fill()
+    return {
+      w,
+      h,
+      draw(x: number, y: number, ink: string) {
+        // `ink` is light on dark backgrounds. A logo that would vanish gets a chip behind it.
+        const darkBg = lum(ink) > 0.5
+        const l = logoLum(LOGO!)
+        if ((darkBg && l < 0.3) || (!darkBg && l > 0.75)) {
+          const p = px * 0.5
+          rrect(ctx, x - p, y - p * 0.7, w + 2 * p, h + 1.4 * p, px * 0.5)
+          ctx.fillStyle = darkBg ? '#ffffff' : '#141416'
+          ctx.fill()
+        }
+        ctx.drawImage(LOGO!, x, y, w, h)
+      },
     }
-    ctx.drawImage(LOGO, x, top, w, h)
-    return
   }
-  if (!name) return
+  const st = BRAND
+  const text = st.upper ? name.toUpperCase() : name
+  const font = st.font === 'headline' ? `${HEAD_W} ${px}px ${HEAD}` : `${st.weight === 'bold' ? 700 : 500} ${px}px ${BODY}`
+  const track = (st.spacing === 'wide' ? (st.upper ? 0.16 : 0.08) : st.spacing === 'tight' ? -0.02 : 0) * px
+  const setTrack = (v: number) => { if ('letterSpacing' in ctx) (ctx as Ctx & { letterSpacing: string }).letterSpacing = `${v}px` }
   ctx.save()
-  ctx.textBaseline = 'middle'
-  const cy = y + 13 * S
-  const setSpacing = (px: number) => { if ('letterSpacing' in ctx) (ctx as Ctx & { letterSpacing: string }).letterSpacing = `${px}px` }
-  switch (MARK) {
-    case 'wordmark': {
-      ctx.fillStyle = ink
-      ctx.font = `${HEAD_W} ${38 * S}px ${HEAD}`
-      ctx.fillText(name, x, cy + 2 * S)
-      break
-    }
-    case 'boxed': {
-      const up = name.toUpperCase()
-      ctx.font = `600 ${21 * S}px ${BODY}`
-      setSpacing(3 * S)
-      const w = ctx.measureText(up).width + 30 * S
-      ctx.strokeStyle = ink
-      ctx.lineWidth = 2 * S
-      ctx.strokeRect(x, cy - 22 * S, w, 44 * S)
-      ctx.fillStyle = ink
-      ctx.fillText(up, x + 15 * S, cy + 1 * S)
-      setSpacing(0)
-      break
-    }
-    case 'bar': {
-      ctx.fillStyle = accent
-      ctx.fillRect(x, cy - 20 * S, 7 * S, 40 * S)
-      ctx.fillStyle = ink
-      ctx.font = `700 ${22 * S}px ${BODY}`
-      setSpacing(2.5 * S)
-      ctx.fillText(name.toUpperCase(), x + 22 * S, cy + 1 * S)
-      setSpacing(0)
-      break
-    }
-    case 'monogram': {
-      const initials = name.split(/\s+/).filter(w => /[a-z0-9]/i.test(w)).slice(0, 2).map(w => w.replace(/[^a-z0-9]/gi, '')[0] ?? '').join('').toUpperCase() || name[0]!.toUpperCase()
-      const r = 24 * S
-      ctx.fillStyle = accent
-      ctx.beginPath()
-      ctx.arc(x + r, cy, r, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.fillStyle = textOn(accent)
-      ctx.font = `${HEAD_W} ${(initials.length > 1 ? 19 : 24) * S}px ${HEAD}`
-      ctx.textAlign = 'center'
-      ctx.fillText(initials, x + r, cy + 1.5 * S)
-      ctx.textAlign = 'left'
-      ctx.fillStyle = ink
-      ctx.font = `600 ${26 * S}px ${BODY}`
-      ctx.fillText(name, x + 2 * r + 14 * S, cy + 1 * S)
-      break
-    }
-    default: {
-      ctx.fillStyle = accent
-      ctx.beginPath()
-      ctx.arc(x + 9 * S, y + 12 * S, 9 * S, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.fillStyle = ink
-      ctx.font = `600 ${26 * S}px ${BODY}`
-      ctx.fillText(name, x + 28 * S, cy)
-    }
-  }
+  ctx.font = font
+  setTrack(track)
+  const tw = name ? ctx.measureText(text).width : 0
+  setTrack(0)
   ctx.restore()
+  const pad = px * 0.65
+  const r = px * 0.95
+  const lead = st.frame === 'bar' ? px * 0.28 + px * 0.6 : st.frame === 'monogram' ? r * 2 + px * 0.5 : st.frame === 'boxed' ? pad : 0
+  const w = !name ? 0 : lead + tw + (st.frame === 'boxed' ? pad : 0)
+  const h = st.frame === 'boxed' ? px * 2 : st.frame === 'monogram' ? r * 2 : px * 1.5
+  return {
+    w,
+    h,
+    draw(x: number, y: number, ink: string, accent: string, bg?: string) {
+      if (!name) return
+      const cy = y + h / 2
+      const color = st.color === 'accent' && (!bg || contrast(accent, bg) >= 3) ? accent : ink
+      ctx.save()
+      ctx.textBaseline = 'middle'
+      switch (st.frame) {
+        case 'boxed':
+          ctx.strokeStyle = color
+          ctx.lineWidth = Math.max(1.5, px * 0.07)
+          ctx.strokeRect(x, y, w, h)
+          break
+        case 'bar':
+          ctx.fillStyle = accent
+          ctx.fillRect(x, cy - px * 0.75, px * 0.28, px * 1.5)
+          break
+        case 'underline':
+          ctx.fillStyle = accent
+          ctx.fillRect(x, y + h - px * 0.12, tw, px * 0.12)
+          break
+        case 'monogram': {
+          const initials = name.split(/\s+/).map(v => v.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean).slice(0, 2).map(v => v[0]!).join('').toUpperCase() || name[0]!.toUpperCase()
+          ctx.fillStyle = accent
+          ctx.beginPath()
+          ctx.arc(x + r, cy, r, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.fillStyle = textOn(accent)
+          ctx.font = `${HEAD_W} ${r * (initials.length > 1 ? 0.8 : 1)}px ${HEAD}`
+          ctx.textAlign = 'center'
+          ctx.fillText(initials, x + r, cy + r * 0.05)
+          ctx.textAlign = 'left'
+          break
+        }
+      }
+      ctx.font = font
+      setTrack(track)
+      ctx.fillStyle = color
+      ctx.fillText(text, x + lead, cy + px * 0.04)
+      setTrack(0)
+      ctx.restore()
+    },
+  }
 }
 
-/** Width of the brand mark (logo or name) as brandTag draws it, for right or centre alignment. */
-function brandWidth(ctx: Ctx, name: string, S: number): number {
-  if (LOGO && LOGO.naturalWidth) return LOGO.naturalWidth * Math.min(58 * S / LOGO.naturalHeight, 280 * S / LOGO.naturalWidth)
-  if (!name) return 0
-  ctx.save()
-  let w: number
-  switch (MARK) {
-    case 'wordmark': ctx.font = `${HEAD_W} ${38 * S}px ${HEAD}`; w = ctx.measureText(name).width; break
-    case 'boxed': ctx.font = `600 ${21 * S}px ${BODY}`; w = ctx.measureText(name.toUpperCase()).width + 3 * S * name.length + 30 * S; break
-    case 'bar': ctx.font = `700 ${22 * S}px ${BODY}`; w = 22 * S + ctx.measureText(name.toUpperCase()).width + 2.5 * S * name.length; break
-    case 'monogram': ctx.font = `600 ${26 * S}px ${BODY}`; w = 62 * S + ctx.measureText(name).width; break
-    default: ctx.font = `600 ${26 * S}px ${BODY}`; w = 28 * S + ctx.measureText(name).width
-  }
-  ctx.restore()
-  return w
+/** Template layouts: the mark at the top-left, vertically centred on the old 26px line. */
+function brandTag(ctx: Ctx, name: string, x: number, y: number, S: number, ink: string, accent: string) {
+  const m = brandMark(ctx, name, S)
+  m.draw(x, y + 13 * S - m.h / 2, ink, accent)
 }
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, Number.isFinite(v) ? v : a))
@@ -896,8 +892,21 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
   }
   const alignX = (r: Rect, lineW: number, a: string) => (a === 'right' ? r.x + r.w - lineW : a === 'center' ? r.x + (r.w - lineW) / 2 : r.x)
 
+  // Brand mark or logo, at the size and place Claude chose. The headline keeps clear of it.
+  const name = input.brand
+  const mark = brandMark(ctx, name, S, comp.brand.size ? clamp(comp.brand.size, 0.015, 0.08) * short : undefined)
+  const ax = clamp(comp.brand.x, m, 1 - m) * W
+  const bx = clamp(comp.brand.align === 'right' ? ax - mark.w : comp.brand.align === 'center' ? ax - mark.w / 2 : ax, m * W, Math.max(m * W, W - m * W - mark.w))
+  const by = clamp(comp.brand.y, m, 1 - m) * H
+  const markRect: Rect = { x: bx, y: by, w: mark.w, h: mark.h }
+
   // Headline: as big as its box allows.
   const hr = px(comp.headline)
+  if (mark.w && overlaps(hr, { ...markRect, h: markRect.h + 20 * S }) && markRect.y <= hr.y + hr.h / 2) {
+    const ny = markRect.y + markRect.h + 24 * S
+    hr.h = Math.max(60 * S, hr.h - (ny - hr.y))
+    hr.y = ny
+  }
   const headText = comp.headline.upper ? input.headline.toUpperCase() : input.headline
   const head = fitInBox(ctx, headText, hr.w, hr.h, sz => `${HEAD_W} ${sz}px ${HEAD}`, 1.06, short * 0.2, 26 * S)
   const headUsed: Rect = { x: hr.x, y: hr.y, w: hr.w, h: head.h }
@@ -957,15 +966,11 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
     btn.draw(btnRect.x, btnRect.y, inkOn(bg), accent)
   }
 
-  // Brand mark or logo.
-  const name = input.brand
-  const bw = brandWidth(ctx, name, S)
-  const ax = clamp(comp.brand.x, m, 1 - m) * W
-  const bx = clamp(comp.brand.align === 'right' ? ax - bw : comp.brand.align === 'center' ? ax - bw / 2 : ax, m * W, W - m * W - bw)
-  const by = clamp(comp.brand.y, m, 1 - m) * H + 10 * S
-  const bUnder = behind(bx + bw / 2, by + 12 * S)
-  if (bUnder.photo) backing({ x: bx, y: by - 12 * S, w: bw, h: 50 * S })
-  brandTag(ctx, name, bx, by, S, inkOn(bUnder.photo ? pal.bg : bUnder.color), pal.accent)
+  // Brand mark or logo (placed above; drawn last).
+  const bUnder = behind(bx + mark.w / 2, by + mark.h / 2)
+  if (bUnder.photo) backing(markRect)
+  const markBg = bUnder.photo ? pal.bg : bUnder.color
+  mark.draw(bx, by, inkOn(markBg), pal.accent, markBg)
 }
 
 /** Draws a finished social creative onto `canvas` at exactly width x height pixels. */
@@ -976,7 +981,8 @@ export function renderCreative(canvas: HTMLCanvasElement, width: number, height:
   HEAD = `"${face.family}"`
   HEAD_W = face.weight
   CTA = input.ctaStyle ?? 'pill'
-  MARK = input.brandMark ?? 'dot'
+  if (input.brandStyle) BRAND = input.brandStyle
+  else BRAND = { font: 'body', weight: 'bold', upper: false, spacing: 'normal', color: 'ink', frame: 'none' }
   LOGO = input.logo && input.logo.complete && input.logo.naturalWidth ? input.logo : null
   const ctx = canvas.getContext('2d')
   if (!ctx) return

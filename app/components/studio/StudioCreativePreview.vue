@@ -2,7 +2,7 @@
 import { DownloadIcon, PenLineIcon, RefreshCwIcon } from '@lucide/vue'
 import { watchDebounced } from '@vueuse/core'
 import { toast } from 'vue-sonner'
-import type { LayoutKey } from '#shared/types/creative'
+import type { BrandStyle, LayoutKey } from '#shared/types/creative'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -12,6 +12,19 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
 const { form, creative, layout, backdrop, illustration, backgrounds, designs, originalPalette, activeSize, seed, heroPhoto, photos, loading, orderedSizes, nextVariation, generate, estimate, renderInput, logoImage } = useStudio()
 const paletteEdited = computed(() => (['bg', 'ink', 'accent'] as const).some(k => creative.value.palette[k] !== originalPalette.value[k]))
+/** The name's style, as Claude designed it (only used when there is no logo). */
+const NAME_FIELDS = [
+  { key: 'font', label: 'Font', options: [{ value: 'headline', name: 'Headline' }, { value: 'body', name: 'Clean sans' }] },
+  { key: 'weight', label: 'Weight', options: [{ value: 'bold', name: 'Bold' }, { value: 'regular', name: 'Regular' }] },
+  { key: 'upper', label: 'Case', options: [{ value: false, name: 'As typed' }, { value: true, name: 'Uppercase' }] },
+  { key: 'spacing', label: 'Spacing', options: [{ value: 'tight', name: 'Tight' }, { value: 'normal', name: 'Normal' }, { value: 'wide', name: 'Wide' }] },
+  { key: 'color', label: 'Colour', options: [{ value: 'ink', name: 'Text' }, { value: 'accent', name: 'Accent' }] },
+  { key: 'frame', label: 'Frame', options: [{ value: 'none', name: 'None' }, { value: 'underline', name: 'Underline' }, { value: 'bar', name: 'Bar' }, { value: 'boxed', name: 'Box' }, { value: 'monogram', name: 'Monogram' }] },
+] as const
+function setNameStyle(key: keyof BrandStyle, v: unknown) {
+  const value = key === 'upper' ? v === 'true' : String(v)
+  creative.value.brandStyle = { ...creative.value.brandStyle, [key]: value } as BrandStyle
+}
 function resetPalette() { creative.value.palette = { ...originalPalette.value } }
 const newCopyTitle = computed(() => estimate.value?.estimate.costUsd != null ? `Writes a new take with Claude, about ${formatUsd(estimate.value.estimate.costUsd)}` : 'Writes a new take with Claude')
 const canvas = ref<HTMLCanvasElement>()
@@ -109,9 +122,12 @@ async function savePng() {
             <NativeSelectOption v-for="b in CTA_STYLES" :key="b.key" :value="b.key">{{ b.name }}</NativeSelectOption>
           </NativeSelect>
         </label>
-        <label class="grid gap-1 text-xs text-muted-foreground" :title="form.logo ? 'Your logo is shown instead of the name' : ''">Name style
-          <NativeSelect v-model="creative.brandMark" class="h-9 w-32 rounded-full text-[13px]" :disabled="!!form.logo">
-            <NativeSelectOption v-for="b in BRAND_MARKS" :key="b.key" :value="b.key">{{ form.logo ? 'Logo' : b.name }}</NativeSelectOption>
+      </div>
+      <div v-if="!form.logo && creative.brandStyle" class="flex w-full flex-wrap items-end gap-3">
+        <span class="text-[13px] font-semibold text-muted-foreground">Business name</span>
+        <label v-for="f in NAME_FIELDS" :key="f.key" class="grid gap-1 text-xs text-muted-foreground">{{ f.label }}
+          <NativeSelect :model-value="String(creative.brandStyle[f.key])" class="h-9 w-28 rounded-full text-[13px]" @update:model-value="setNameStyle(f.key, $event)">
+            <NativeSelectOption v-for="o in f.options" :key="String(o.value)" :value="String(o.value)">{{ o.name }}</NativeSelectOption>
           </NativeSelect>
         </label>
       </div>

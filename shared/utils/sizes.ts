@@ -75,14 +75,6 @@ export const CTA_STYLES = [
   { key: 'arrow', name: 'Arrow' },
 ] as const
 
-/** How the business name is shown when there is no logo. */
-export const BRAND_MARKS = [
-  { key: 'dot', name: 'Dot' },
-  { key: 'wordmark', name: 'Wordmark' },
-  { key: 'boxed', name: 'Boxed' },
-  { key: 'bar', name: 'Bar' },
-  { key: 'monogram', name: 'Monogram' },
-] as const
 
 /** Groups canvas sizes into the three shapes Claude composes for. */
 export function aspectOf(width: number, height: number): 'square' | 'tall' | 'wide' {

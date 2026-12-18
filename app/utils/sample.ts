@@ -85,7 +85,7 @@ export const SAMPLE_CREATIVE: Creative = {
   altBackgrounds: [],
   typeface: 'modern',
   ctaStyle: 'pill',
-  brandMark: 'dot',
+  brandStyle: { font: 'body', weight: 'bold', upper: true, spacing: 'wide', color: 'ink', frame: 'none' },
   photoIndex: null,
   trendNotes: '',
   rationale: 'Sample result: a warm, premium launch message built around the blend name, with the accent colour carrying the "ember" idea.',

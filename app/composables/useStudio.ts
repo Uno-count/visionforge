@@ -1,11 +1,12 @@
 import { createGlobalState, useLocalStorage, watchDebounced } from '@vueuse/core'
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { toast } from 'vue-sonner'
-import type { ClientContext, Creative, EstimateResponse, GenerateRequest, GenerateResponse, LayoutKey } from '#shared/types/creative'
+import type { BrandStyle, ClientContext, Creative, EstimateResponse, GenerateRequest, GenerateResponse, LayoutKey } from '#shared/types/creative'
 import type { SavedCreative, SavedCreativeInput, SavedCreativeSummary } from '#shared/types/history'
 import type { AngleKey } from '#shared/utils/sizes'
 import type { Backdrop } from '~/utils/canvas'
 import { SOCIAL_SIZES } from '#shared/utils/sizes'
+import { DEFAULT_BRAND_STYLE } from '#shared/types/creative'
 
 export interface Photo {
   id: string
@@ -199,7 +200,7 @@ export const useStudio = createGlobalState(() => {
 
   function renderInput(): RenderInput {
     const c = creative.value
-    return { headline: c.headline, subline: c.subline, cta: c.cta, palette: c.palette, layout: layout.value, brand: (savedContext.value ?? form.value).business.trim(), seed: seed.value, backdrop: renderBackdrop(illustration.value), typeface: c.typeface, illustration: illustration.value, photo: heroPhoto.value, ctaStyle: c.ctaStyle, brandMark: c.brandMark, logo: logoImage.value, compositions: designCompositions(), fallbackLayout: c.layout }
+    return { headline: c.headline, subline: c.subline, cta: c.cta, palette: c.palette, layout: layout.value, brand: (savedContext.value ?? form.value).business.trim(), seed: seed.value, backdrop: renderBackdrop(illustration.value), typeface: c.typeface, illustration: illustration.value, photo: heroPhoto.value, ctaStyle: c.ctaStyle, brandStyle: c.brandStyle, logo: logoImage.value, compositions: designCompositions(), fallbackLayout: c.layout }
   }
 
   // ---- History: every generated creative is saved on the server, and edits to it are kept.
@@ -277,11 +278,18 @@ export const useStudio = createGlobalState(() => {
     savedUsage.value = entry.usage
     originalPalette.value = { ...entry.originalPalette }
     // Entries saved before these choices existed get the old look.
-    const old = entry.creative as Creative & { compositions?: Creative['designs'][number]['compositions'] }
+    const old = entry.creative as Creative & { compositions?: Creative['designs'][number]['compositions'], brandMark?: string }
+    // Older entries had a fixed brand mark; map it to the closest name style.
+    const fromMark: Record<string, Partial<BrandStyle>> = {
+      wordmark: { font: 'headline' },
+      boxed: { upper: true, spacing: 'wide', frame: 'boxed', weight: 'regular' },
+      bar: { upper: true, spacing: 'wide', frame: 'bar' },
+      monogram: { frame: 'monogram' },
+    }
     creative.value = {
       ...entry.creative,
       ctaStyle: old.ctaStyle ?? 'pill',
-      brandMark: old.brandMark ?? 'dot',
+      brandStyle: old.brandStyle ?? { ...DEFAULT_BRAND_STYLE, ...fromMark[old.brandMark ?? ''] },
       designs: old.designs ?? (old.compositions?.length ? [{ name: 'Claude\'s design', compositions: old.compositions }] : []),
       backgroundName: old.backgroundName ?? '',
       altBackgrounds: old.altBackgrounds ?? [],
