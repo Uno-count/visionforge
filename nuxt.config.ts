@@ -19,10 +19,6 @@ export default defineNuxtConfig({
     // Server-only. Set ANTHROPIC_API_KEY (or NUXT_ANTHROPIC_API_KEY) in .env
     anthropicApiKey: '',
     anthropicModel: 'claude-opus-5-5',
-    // Server-only. Realistic hero photos from Google's image models: set NUXT_GEMINI_API_KEY in .env
-    geminiApiKey: '',
-    geminiImageModel: 'gemini-3.1-flash-image',
-    geminiImageSize: '1K',
   },
   app: {
     head: {

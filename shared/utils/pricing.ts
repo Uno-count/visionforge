@@ -157,8 +157,6 @@ export interface GenerationUsage {
   incomplete: boolean
   /** What was predicted before generating, when an estimate was made for this exact request. */
   estimate: Estimate | null
-  /** "photo": a hero photo from the image model (not a Claude generation). Missing means Claude. */
-  kind?: 'creative' | 'photo'
 }
 
 export type BudgetState = 'none' | 'ok' | 'warning' | 'over'
@@ -201,19 +199,4 @@ export function monthOf(d: Date | string): string {
 /** `$0.0123` below a dollar, `$1.23` from a dollar up. */
 export function formatUsd(n: number): string {
   return `$${n < 1 ? n.toFixed(4) : n.toFixed(2)}`
-}
-
-/**
- * Google image models (Gemini API, standard paid tier, from ai.google.dev/gemini-api/docs/pricing,
- * checked 2026-12-17): input per 1M tokens, and a price per output image by size.
- */
-export const IMAGE_MODEL_PRICES: Record<string, { inputPerM: number, perImage: Record<string, number> }> = {
-  'gemini-3.1-flash-image': { inputPerM: 0.5, perImage: { '512': 0.045, '1K': 0.067, '2K': 0.101, '4K': 0.151 } },
-  'gemini-3-pro-image': { inputPerM: 2, perImage: { '1K': 0.134, '2K': 0.134, '4K': 0.24 } },
-  'gemini-2.5-flash-image': { inputPerM: 0.3, perImage: { '1K': 0.039 } },
-}
-
-/** Price of one image, or null when the model or size has no known price. */
-export function imagePrice(model: string, size: string): number | null {
-  return IMAGE_MODEL_PRICES[model]?.perImage[size] ?? null
 }

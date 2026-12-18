@@ -47,7 +47,7 @@ function compositionRules(c: ClientContext, photoCount: number): string {
 - Make each design look made for this brand and offer, not like a template: scale contrast (a dominant headline or a dominant photo), asymmetry, colour blocking, overlap of photo and panels, tilted photos or stickers when the voice is playful, generous empty space when it is premium or calm.
 - Headline, subline and button must not overlap each other. Leave room under the button anchor for a button about 0.07 of the canvas height tall (0.12 on wide canvases).
 - Text may sit over the photo only if it is on a panel. Text on a panel uses a readable colour automatically.
-- ${photoCount ? 'Place the photo (shape: rect, rounded, circle, arch or polaroid) where it supports the idea; a photo-led design makes it large.' : 'There is no photo yet, but the user can make one from your imagePrompt with an image model. So give most designs a photo box and shape: until a photo exists it shows a framed window onto the background (works well over a contrasting panel). A type-led design may set photo to null.'}
+- ${photoCount ? 'Place the photo (shape: rect, rounded, circle, arch or polaroid) where it supports the idea; a photo-led design makes it large.' : 'There is no photo. Either set photo to null and let the background, panels and typography carry the design, or give it a box and shape to show a framed window onto the background (works well over a contrasting panel).'}
 - Stickers: only for something worth calling out in the brief (a discount, a code, a price, a date, "new"). Keep their text very short. Use none otherwise.
 - A wide canvas usually puts text and visual side by side, a tall one stacks them.`
 }
