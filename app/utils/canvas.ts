@@ -27,6 +27,8 @@ export interface RenderInput {
   logo?: HTMLImageElement | null
   /** The brand kit's headline case; overrides each design's own. */
   headlineCase?: HeadlineCase
+  /** The photo is a product cutout (transparent background): drawn whole, standing free. */
+  photoCutout?: boolean
 }
 
 type Ctx = CanvasRenderingContext2D
@@ -852,7 +854,25 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
   let photoRect: Rect | null = null
   // No photo: the shape is filled with the illustration instead, like a window onto it.
   const fill = photo ?? (input.illustration ? input.illustration : null)
-  if (comp.photo && fill) {
+  if (comp.photo && photo && input.photoCutout) {
+    // A cutout stands free: fitted whole inside its box, on the box's bottom edge, with a soft contact shadow.
+    const box = panelPx(comp.photo)
+    const k = Math.min(box.w / photo.naturalWidth, box.h / photo.naturalHeight)
+    const w = photo.naturalWidth * k
+    const h = photo.naturalHeight * k
+    const x = box.x + (box.w - w) / 2
+    const y = box.y + box.h - h
+    photoRect = { x, y, w, h }
+    ctx.save()
+    ctx.translate(x + w / 2, y + h / 2)
+    ctx.rotate(clamp(comp.photo.rotate, -15, 15) * Math.PI / 180)
+    ctx.shadowColor = 'rgba(0,0,0,.25)'
+    ctx.shadowBlur = 40 * S
+    ctx.shadowOffsetY = 18 * S
+    ctx.drawImage(photo, -w / 2, -h / 2, w, h)
+    ctx.restore()
+  }
+  else if (comp.photo && fill) {
     // The photo may bleed off the edges, like a product shot cropped by the frame.
     const r = panelPx(comp.photo)
     photoRect = r

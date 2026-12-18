@@ -72,6 +72,8 @@ export const generateRequestSchema = z.object({
     mediaType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'image/gif']),
     data: z.string().max(8_000_000),
   })).max(6).default([]),
+  /** Indexes of the photos shown as product cutouts (background removed) on the canvas. */
+  cutouts: z.array(z.number().int().min(0).max(5)).max(6).default([]),
   /** Steers each run somewhere new: the chosen angle and the headlines already used for this client. */
   direction: z.object({
     angle: z.string().max(40).default('auto'),

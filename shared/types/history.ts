@@ -16,7 +16,7 @@ export const savedCreativeInputSchema = z.object({
   seed: z.number().int().nonnegative(),
   thumb: dataUrl(400_000),
   usage: z.object({ id: z.string().max(80), costUsd: z.number().nonnegative() }).nullable(),
-  photos: z.array(z.object({ name: z.string().max(200), dataUrl: dataUrl(3_000_000) })).max(6).optional(),
+  photos: z.array(z.object({ name: z.string().max(200), dataUrl: dataUrl(3_000_000), cutout: z.boolean().optional() })).max(6).optional(),
 })
 export type SavedCreativeInput = z.infer<typeof savedCreativeInputSchema>
 
@@ -38,5 +38,5 @@ export interface SavedCreative extends Omit<SavedCreativeInput, 'photos'> {
   id: string
   createdAt: string
   updatedAt: string
-  photos: { name: string, dataUrl: string }[]
+  photos: { name: string, dataUrl: string, cutout?: boolean }[]
 }

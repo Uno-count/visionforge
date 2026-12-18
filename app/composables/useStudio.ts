@@ -21,6 +21,11 @@ export interface Photo {
   name: string
   url: string
   img: HTMLImageElement
+  /** The product cut out of its background (made on request, in the browser). */
+  cutout?: HTMLImageElement | null
+  /** Use the cutout instead of the photo. */
+  cutoutOn?: boolean
+  cutting?: boolean
 }
 
 const MAX_PHOTOS = 6
@@ -169,7 +174,31 @@ export const useStudio = createGlobalState(() => {
   const status = ref('')
   const error = ref('')
 
-  const heroPhoto = computed(() => photos.value[heroIndex.value]?.img ?? null)
+  const heroPhoto = computed(() => {
+    const p = photos.value[heroIndex.value]
+    return p ? (p.cutoutOn && p.cutout ? p.cutout : p.img) : null
+  })
+  const heroCutout = computed(() => !!(photos.value[heroIndex.value]?.cutoutOn && photos.value[heroIndex.value]?.cutout))
+
+  const patchPhoto = (id: string, patch: Partial<Photo>) => { photos.value = photos.value.map(p => (p.id === id ? { ...p, ...patch } : p)) }
+  /** Turns the product cutout on or off for one photo, making it the first time. */
+  async function toggleCutout(id: string, on?: boolean) {
+    const p = photos.value.find(x => x.id === id)
+    if (!p || p.cutting) return
+    const want = on ?? !p.cutoutOn
+    if (!want || p.cutout) { patchPhoto(id, { cutoutOn: want }); return }
+    patchPhoto(id, { cutting: true })
+    try {
+      await p.img.decode().catch(() => undefined)
+      const cutout = await cutOutBackground(p.img)
+      patchPhoto(id, { cutout, cutoutOn: true, cutting: false })
+    }
+    catch (e) {
+      console.error('[cutout]', e)
+      patchPhoto(id, { cutting: false })
+      toast.error('Could not remove the background from this photo.')
+    }
+  }
   const orderedSizes = computed(() => SOCIAL_SIZES.filter(s => form.value.sizes.includes(s.key)))
 
   function addFiles(files: FileList | File[]) {
@@ -230,6 +259,7 @@ export const useStudio = createGlobalState(() => {
       context: mode.value === 'quick' ? { ...form.value, offer: '', goal: '', cta: '' } : form.value,
       images,
       direction: { angle: angle.value, avoid: history.value.slice(-8) },
+      cutouts: photos.value.filter(p => p.img.naturalWidth).flatMap((p, i) => (p.cutoutOn ? [i] : [])),
       trends: { webSearch: webSearch.value },
       brand: brandKit.value ? toRawValue(brandKit.value.system) : null,
     }
@@ -288,11 +318,11 @@ export const useStudio = createGlobalState(() => {
 
   function renderInput(): RenderInput {
     const c = creative.value
-    return { headline: c.headline, subline: c.subline, cta: c.cta, palette: c.palette, layout: layout.value, brand: (savedContext.value ?? form.value).business.trim(), seed: seed.value, backdrop: renderBackdrop(illustration.value), typeface: c.typeface, illustration: illustration.value, photo: heroPhoto.value, ctaStyle: c.ctaStyle, brandStyle: c.brandStyle, logo: logoImage.value, compositions: designCompositions(), fallbackLayout: c.layout, headlineCase: c.headlineCase }
+    return { headline: c.headline, subline: c.subline, cta: c.cta, palette: c.palette, layout: layout.value, brand: (savedContext.value ?? form.value).business.trim(), seed: seed.value, backdrop: renderBackdrop(illustration.value), typeface: c.typeface, illustration: illustration.value, photo: heroPhoto.value, ctaStyle: c.ctaStyle, brandStyle: c.brandStyle, logo: logoImage.value, compositions: designCompositions(), fallbackLayout: c.layout, headlineCase: c.headlineCase, photoCutout: heroCutout.value }
   }
 
   // ---- History: every generated creative is saved on the server, and edits to it are kept.
-  const editState = () => JSON.stringify([form.value.logo.length, creative.value, layout.value, backdrop.value, heroIndex.value, activeSize.value, seed.value])
+  const editState = () => JSON.stringify([form.value.logo.length, photos.value.map(p => !!p.cutoutOn).join(), creative.value, layout.value, backdrop.value, heroIndex.value, activeSize.value, seed.value])
   let lastSaved = ''
   let saveChain: Promise<unknown> = Promise.resolve()
 
@@ -328,7 +358,7 @@ export const useStudio = createGlobalState(() => {
       thumb: await thumbnail(),
       usage: savedUsage.value,
       ...(withPhotos
-        ? { photos: photos.value.filter(p => p.img.naturalWidth).map(p => ({ name: p.name, dataUrl: `data:image/jpeg;base64,${imageToBase64(p.img, 1600)}` })) }
+        ? { photos: photos.value.filter(p => p.img.naturalWidth).map(p => ({ name: p.name, dataUrl: `data:image/jpeg;base64,${imageToBase64(p.img, 1600)}`, cutout: !!p.cutoutOn })) }
         : {}),
     }
     const id = savedId.value
@@ -358,8 +388,10 @@ export const useStudio = createGlobalState(() => {
       const img = new Image()
       img.src = p.dataUrl
       await img.decode().catch(() => undefined)
-      return { id: crypto.randomUUID(), name: p.name, url: p.dataUrl, img }
+      return { id: crypto.randomUUID(), name: p.name, url: p.dataUrl, img, cutoutOn: false }
     }))
+    // Cutouts aren't stored; make them again (the model is cached after the first time).
+    entry.photos.forEach((p, i) => { if (p.cutout && photos.value[i]) void toggleCutout(photos.value[i]!.id, true) })
     const context = { ...structuredClone(EMPTY_CONTEXT), ...entry.context }
     form.value = structuredClone(context)
     savedContext.value = context
@@ -450,7 +482,7 @@ export const useStudio = createGlobalState(() => {
   return {
     logoImage,
     mode, brandKit, brandKits, proposing, proposals, pickDirection, loadBrandKits, useBrandKit, newBrandKit, saveBrandKit, deleteBrandKit, proposeBrandKit,
-    form, photos, heroIndex, heroPhoto, creative, isSample, layout, backdrop, illustration, backgrounds, designs, originalPalette, angle, history, activeSize, seed,
+    form, photos, heroIndex, heroPhoto, heroCutout, toggleCutout, creative, isSample, layout, backdrop, illustration, backgrounds, designs, originalPalette, angle, history, activeSize, seed,
     webSearch,
     loading, status, error, orderedSizes, maxPhotos: MAX_PHOTOS,
     estimate, estimating, estimateError, refreshEstimate,

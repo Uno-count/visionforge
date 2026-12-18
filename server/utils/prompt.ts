@@ -79,7 +79,7 @@ function compositionRules(c: ClientContext, photoCount: number): string {
 - A wide canvas usually puts text and visual side by side, a tall one stacks them.`
 }
 
-export function buildUserPrompt(c: ClientContext, photoCount: number, direction: GenerateRequest['direction'] = { angle: 'auto', avoid: [] }, trends: GenerateRequest['trends'] = { webSearch: false }, brand: BrandSystem | null = null): string {
+export function buildUserPrompt(c: ClientContext, photoCount: number, direction: GenerateRequest['direction'] = { angle: 'auto', avoid: [] }, trends: GenerateRequest['trends'] = { webSearch: false }, brand: BrandSystem | null = null, cutouts: number[] = []): string {
   const formats = c.sizes
     .map(k => sizeByKey(k))
     .map(s => `- "${s.key}": ${s.name}, ${s.width}x${s.height}, posted on ${s.platform}`)
@@ -87,6 +87,7 @@ export function buildUserPrompt(c: ClientContext, photoCount: number, direction:
 
   const photos = photoCount
     ? `${photoCount} reference photo(s) from the client are attached above, numbered from 0 in the order attached. Study them and pick the one that works best as the hero visual.`
+    + (cutouts.length ? ` Photo(s) ${cutouts.join(', ')} will be shown as a product cutout: the background is removed and the product stands free on the design's colour, like a packshot. For those, the photo box is where the product sits (it is scaled to fit inside, standing on the box's bottom edge), the shape is ignored, and it can overlap a colour block or stand beside the headline. Give it a tall or square box sized to the product, and keep text clear of it.` : '')
     : 'No reference photos were provided. The visual will be a branded abstract background, so do not describe a photo in the alt text, and set photoIndex to null.'
 
   const logo = c.logo
