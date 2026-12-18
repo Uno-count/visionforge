@@ -1,10 +1,37 @@
-import type { ClientContext, GenerateRequest } from '#shared/types/creative'
+import type { BrandSystem, ClientContext, GenerateRequest } from '#shared/types/creative'
 import { ANGLES, aspectOf, sizeByKey } from '#shared/utils/sizes'
 
 export const SYSTEM_PROMPT = `You are VisionForge, a senior creative director and social media copywriter.
 You turn a client's business context, brand, audience and creative brief into one on-brand social media creative.
 Write copy that sounds like the brand, not like an ad template. Never invent prices, discounts, dates, awards, statistics or facts that are not in the context.
-Every creative should feel like a fresh idea, not a fill-in-the-blanks template. Avoid stock ad phrases such as "is here", "discover", "elevate", "experience the", "look no further", "unleash" and "game-changer", and don't start the headline with the product name every time.`
+Every creative should feel like a fresh idea, not a fill-in-the-blanks template. Avoid stock ad phrases such as "is here", "discover", "elevate", "experience the", "look no further", "unleash" and "game-changer", and don't start the headline with the product name every time.
+As art director your taste is that of a good independent design studio: confident, restrained and editorial. Posts should look designed by a person for this brand, never generated: one clear idea, one hero, few elements, lots of space.`
+
+/** The visual language every design follows. */
+const DESIGN_LANGUAGE = `Design language (follow it closely; it is what makes the posts look designed rather than generated):
+- Flat colour fields. The background is one solid brand colour, sometimes split into two big colour blocks. No gradients, glows, drop shadows, glossy effects, clip-art or busy patterns.
+- One hero. Usually the product photo, big and cropped with intent (it may bleed off an edge), or a huge headline when there is no photo. Everything else is small and quiet.
+- Big, tight headlines: short (2 to 6 words), set large so they dominate, few lines, aligned to a clear margin. Supporting text is small.
+- Small details instead of decoration: one or two little pill tags (sticker kind "pill") for a product name, price, flavour or date, a thin rule, a small logo or wordmark in a corner. No starbursts, ribbons or stamps unless the brief is a loud sale.
+- Generous, consistent margins (about 0.07 of the canvas) and a clear grid: align things to each other. Asymmetry is good; clutter is not.
+- Little or no rotation. Panels have square or slightly rounded corners, never pill-shaped blobs.
+- Think of the posts as a series: the same type, colours and details every time, with the idea and the photo changing.`
+
+/** The client's brand kit as fixed rules. */
+function brandSystemText(b: BrandSystem): string {
+  const cases = { lower: 'all lowercase', sentence: 'sentence case', upper: 'ALL CAPS', title: 'Title Case' }
+  return `<brand_system>
+This client has a brand kit. Its rules are fixed: follow them in every choice, and set the matching fields to exactly these values.
+Brand concept: ${or(b.concept, '(not written yet; infer it from the context)')}
+What they want their content to show and say: ${or(b.contentWants, '(not written yet; infer it from the context)')}
+Colours: main background ${b.palette.bg}, second background ${b.palette.alt}, text ${b.palette.ink}, accent ${b.palette.accent}. palette.bg must be the main or the second background, palette.ink the text colour (or the main background colour when the second background is dark), palette.accent the accent. No other colours anywhere, including the illustration.
+typeface: "${b.typeface}". Headlines are set in ${cases[b.headlineCase]} (the renderer applies the case; write the headline naturally).
+ctaStyle: "${b.ctaStyle}". brandStyle: ${JSON.stringify(b.brandStyle)}.
+Background: ${b.background === 'flat'
+    ? 'flat colour. backgroundSvg is only a subtle variant of the flat field: the bg rect plus at most two large, quiet geometric shapes in the brand colours (a colour band, a big circle or arch). No motifs or objects. altBackgrounds is an empty array.'
+    : 'illustrated, in the brand colours only, calm and consistent across posts.'}
+</brand_system>`
+}
 
 const or = (v: string, f = '(not given)') => v.trim() || f
 
@@ -34,25 +61,25 @@ const SVG_RULES = `backgroundSvg: draw a flat vector illustration for the backgr
 - A complete <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000"> element. Start with a full-size rect in the palette bg colour.
 - Use only the palette colours (with opacity if needed). Shapes only: path, circle, ellipse, rect, polygon, polyline, line, g, defs, linearGradient, radialGradient, stop.
 - No text or letters, no logos, no faces, no images, no links, no scripts, no filters. Under 6000 characters.
-- Keep large calm areas so copy reads well on top. It is cropped to fill each format, so keep key motifs away from the very edges.`
+- Keep it restrained: a few large flat shapes, not a busy scene. Keep large calm areas so copy reads well on top. It is cropped to fill each format, so keep key motifs away from the very edges.`
 
 function compositionRules(c: ClientContext, photoCount: number): string {
   const shapes = [...new Set(c.sizes.map(k => sizeByKey(k)).map(s => aspectOf(s.width, s.height)))]
   const names = { square: 'square (1:1 and 4:5)', tall: 'tall (9:16 and 2:3)', wide: 'wide (16:9 and 1.91:1)' }
   return `designs: you are the art director. Create 3 clearly different designs for this creative (for example one led by the photo, one led by big typography, one built on colour blocks or a playful arrangement, but choose ideas that fit this brief). Give each a short name of 1 to 3 words that says what it is (e.g. "Big type", "Polaroid stack", "Ticket promo"). Compose each design once for each of these canvas shapes: ${shapes.map(s => `"${s}" = ${names[s]}`).join(', ')}.
 - Write designs as a JSON array (a string) exactly in this format (numbers are fractions of the canvas unless noted; null where allowed):
-[{"name":"...","compositions":[{"aspect":"square"|"tall"|"wide","dim":0-0.85 (fade of the background behind the copy),"photo":null or {"x","y","w","h","shape":"rect"|"rounded"|"circle"|"arch"|"polaroid","rotate":degrees -12..12},"headline":{"x","y","w","h","align":"left"|"center"|"right","upper":true|false},"subline":null or {"x","y","w","h","align"},"cta":{"x","y","align"} (x is the button's left, centre or right edge per align, y its top),"brand":{"x","y","align","size"} (same anchoring; size is the name's height as a fraction of the shorter canvas side, about 0.02 for a quiet signature up to 0.06 for a bold wordmark; the logo, if any, is drawn about twice that tall),"panels":[0-3 of {"x","y","w","h","color":"accent"|"ink"|"bg","radius":0-0.2 of the shorter side,"opacity":0.1-1}],"stickers":[0-2 of {"kind":"badge"|"starburst"|"tag"|"ribbon"|"stamp","text":"1-4 short words","x","y" (centre),"size":0.12-0.4 of the width,"rotate":-20..20,"color":"accent"|"ink"|"bg"}]}]}]
-- Coordinates are fractions of the canvas: x and w of the width, y and h of the height, 0,0 top-left. Keep everything at least 0.05 from the edges (panels may bleed off the edges).
+[{"name":"...","compositions":[{"aspect":"square"|"tall"|"wide","dim":0-0.85 (fade of the background behind the copy),"photo":null or {"x","y","w","h","shape":"rect"|"rounded"|"circle"|"arch"|"polaroid","rotate":degrees -12..12},"headline":{"x","y","w","h","align":"left"|"center"|"right","upper":true|false},"subline":null or {"x","y","w","h","align"},"cta":{"x","y","align"} (x is the button's left, centre or right edge per align, y its top),"brand":{"x","y","align","size"} (same anchoring; size is the name's height as a fraction of the shorter canvas side, about 0.02 for a quiet signature up to 0.06 for a bold wordmark; the logo, if any, is drawn about twice that tall),"panels":[0-3 of {"x","y","w","h","color":"accent"|"ink"|"bg","radius":0-0.2 of the shorter side,"opacity":0.1-1}],"stickers":[0-2 of {"kind":"pill"|"badge"|"starburst"|"tag"|"ribbon"|"stamp","text":"1-4 short words","x","y" (centre),"size":0.12-0.4 of the width,"rotate":-20..20,"color":"accent"|"ink"|"bg"}]}]}]
+- Coordinates are fractions of the canvas: x and w of the width, y and h of the height, 0,0 top-left. Keep text at least 0.06 from the edges. Panels and the photo may bleed off the edges (x or y 0, or reaching 1), which suits a product-led photo.
 - The background fills the canvas. Then come panels (solid colour blocks), the photo, stickers, and finally the text, which is drawn on top and shrunk to fit its box.
-- Make each design look made for this brand and offer, not like a template: scale contrast (a dominant headline or a dominant photo), asymmetry, colour blocking, overlap of photo and panels, tilted photos or stickers when the voice is playful, generous empty space when it is premium or calm.
+- Make each design look made for this brand and offer, not like a template: scale contrast (a dominant headline or a dominant photo), asymmetry, flat colour blocking, generous empty space. Follow the design language above.
 - Headline, subline and button must not overlap each other. Leave room under the button anchor for a button about 0.07 of the canvas height tall (0.12 on wide canvases).
 - Text may sit over the photo only if it is on a panel. Text on a panel uses a readable colour automatically.
 - ${photoCount ? 'Place the photo (shape: rect, rounded, circle, arch or polaroid) where it supports the idea; a photo-led design makes it large.' : 'There is no photo. Either set photo to null and let the background, panels and typography carry the design, or give it a box and shape to show a framed window onto the background (works well over a contrasting panel).'}
-- Stickers: only for something worth calling out in the brief (a discount, a code, a price, a date, "new"). Keep their text very short. Use none otherwise.
+- Stickers: small pill tags (kind "pill", size about 0.12 to 0.22, rotate 0) for a product name, flavour, price, date or "new"; bigger kinds only for a loud sale. Keep their text very short. Use none when there is nothing to tag.
 - A wide canvas usually puts text and visual side by side, a tall one stacks them.`
 }
 
-export function buildUserPrompt(c: ClientContext, photoCount: number, direction: GenerateRequest['direction'] = { angle: 'auto', avoid: [] }, trends: GenerateRequest['trends'] = { webSearch: false }): string {
+export function buildUserPrompt(c: ClientContext, photoCount: number, direction: GenerateRequest['direction'] = { angle: 'auto', avoid: [] }, trends: GenerateRequest['trends'] = { webSearch: false }, brand: BrandSystem | null = null): string {
   const formats = c.sizes
     .map(k => sizeByKey(k))
     .map(s => `- "${s.key}": ${s.name}, ${s.width}x${s.height}, posted on ${s.platform}`)
@@ -85,7 +112,9 @@ Call to action: ${or(c.cta, '(choose one)')}
 Avoid: ${or(c.avoid, '(nothing specified)')}
 </client_context>
 
-<formats>
+${brand ? `${brandSystemText(brand)}
+
+` : ''}<formats>
 ${formats}
 </formats>
 
@@ -99,22 +128,61 @@ ${trendsText(trends)}
 
 Write one caption for each format id above: LinkedIn more professional, X under 260 characters, Stories and TikTok short and hooky, Instagram with line breaks. Keep hashtags out of the captions.
 Choose the layout that suits the photo and the goal: "overlay" (text over a full-bleed photo), "split" (photo and a colour panel), "frame" (photo in a rounded card on the background colour) or "poster" (giant headline, small photo).
+${DESIGN_LANGUAGE}
 ${SVG_RULES}
 ${compositionRules(c, photoCount)}
 Also choose a fallback template layout (layout), used only for a shape no design covers.
 Name that illustration in backgroundName (2 or 3 words).
-altBackgrounds: two more backgrounds, each a different idea from the main illustration and from each other (for example a repeating pattern of one motif from the brief, a big cropped close-up of one object, or an abstract texture taken from the photo or the culture), with a 2 or 3 word name. Same rules as the illustration, but each under 3000 characters and calmer, so copy reads well on top.
+${brand?.background === 'flat' ? 'altBackgrounds: an empty array (the brand uses flat colour).' : `altBackgrounds: two more backgrounds, each a different idea from the main illustration and from each other (for example a repeating pattern of one motif from the brief, a big cropped close-up of one object, or an abstract texture taken from the photo or the culture), with a 2 or 3 word name. Same rules as the illustration, but each under 3000 characters and calmer, so copy reads well on top.`}
 Also choose a fallback backdrop pattern, used only if no background can be shown: "glow", "mesh", "grid", "stripes", "dots", "waves" or "burst".
-Choose the typeface that fits the brand voice: "modern" (bold geometric), "editorial" (magazine serif), "friendly" (soft rounded), "classic" (elegant high-contrast serif) or "condensed" (tall and loud).
+Choose the typeface that fits the brand voice: ${TYPEFACE_TEXT}.
 Choose the button style (ctaStyle) that fits the brand and the offer, not the safest one: "pill" (rounded, soft and friendly), "block" (square corners, uppercase, confident and modern), "outline" (thin border, quiet and premium), "underline" (text link with a thick accent underline, editorial and understated), "ticket" (a coupon with notched edges, for promo codes, discounts and sales), "brutal" (hard border with a solid offset shadow, loud and playful, youth and streetwear) or "arrow" (uppercase text with a long arrow line, minimal and architectural).
 Design the business name (brandStyle), used when there is no logo: just the name, styled like a real wordmark for this brand. Choose font ("headline" for a characterful wordmark, "body" for a clean modern one), weight, upper (uppercase), spacing ("wide" with uppercase reads premium or technical), color ("ink" or "accent") and frame ("none" for just the name, or "underline", "bar", "boxed", "monogram" only when it suits the brand). Place and size it in each composition (brand.size).
-Palette: ${c.brandColors
+Palette: ${brand
+    ? 'use the brand kit colours exactly, as described in <brand_system>.'
+    : c.brandColors
     ? 'build it from the brand colours above, adjusting shades only as needed so it works with the chosen photo and stays readable.'
     : c.logo
       ? 'there are no fixed brand colours, so take the accent from the logo and the rest from the photos (if any) and the mood of the offer, season and audience.'
       : photoCount
       ? 'there are no fixed brand colours, so take it from the photos (pick bg and accent from tones actually in the hero photo) and the mood of the offer, season and audience.'
       : 'there are no fixed brand colours, so choose one that fits the business, offer, season, culture and audience. Avoid defaulting to dark backgrounds with orange.'}
-Every visual choice (palette, layout, illustration, typeface, button, brand mark) should follow from the client context, not from a default.
+Every visual choice (palette, layout, illustration, typeface, button, brand mark) should follow from the ${brand ? 'brand kit and the ' : ''}client context, not from a default.
 Write all copy in ${c.language}.`
+}
+
+const TYPEFACE_TEXT = '"grotesk" (chunky modern grotesque, great in lowercase, friendly and current), "heavy" (compact black sans, loud and confident), "display" (warm high-contrast display serif, premium and food or lifestyle), "modern" (wide geometric), "editorial" (magazine serif), "friendly" (soft rounded), "classic" (elegant serif) or "condensed" (tall and loud)'
+
+export const BRAND_SYSTEM_PROMPT = `You are VisionForge's brand designer. From a client's context, photos and logo you define a small, distinctive brand system for their social media posts, so every post looks like part of one designed series by a good independent studio: restrained, confident, editorial, never generic or AI-looking.`
+
+/** Prompt for proposing a brand kit. */
+export function buildBrandPrompt(c: Partial<ClientContext>, photoCount: number, hasLogo: boolean): string {
+  const media = [
+    photoCount ? `${photoCount} photo(s) of their products or place are attached.` : 'No photos were given.',
+    hasLogo ? 'The last attached image is their logo: take the colours and character from it.' : 'No logo was given.',
+  ].join(' ')
+  return `${media}
+
+<client_context>
+Business name: ${or(c.business ?? '')}
+Industry: ${or(c.industry ?? '')}
+What they do: ${or(c.about ?? '')}
+Offer or topic right now: ${or(c.offer ?? '')}
+Brand voice: ${or((c.voice ?? []).join(', '))}
+Brand keywords: ${or(c.keywords ?? '', '(none)')}
+Audience: ${or(c.audience ?? '')}
+Brief: ${or(c.brief ?? '')}
+Avoid: ${or(c.avoid ?? '', '(nothing specified)')}
+</client_context>
+
+Define their brand system:
+- concept: the idea the brand stands for and the world its posts live in.
+- contentWants: what their posts should show and say, as recurring themes or series (products, moments, people, offers), and what to avoid.
+- palette: 4 colours. bg (main background, usually a calm light or deep colour taken from the logo or the products), alt (a second background for variety across the series, often a deep brand colour), ink (text, readable on bg), accent (one strong colour for buttons and tags). Flat, confident colours that suit the products in the photos. Avoid default dark backgrounds with orange or neon.
+- typeface for headlines: ${TYPEFACE_TEXT}.
+- headlineCase: "lower" (relaxed and modern), "sentence", "upper" (loud) or "title".
+- ctaStyle: "pill", "block", "outline", "underline", "ticket", "brutal" or "arrow".
+- brandStyle: how the business name is set as a wordmark when there is no logo (font "headline" or "body", weight, upper, spacing, color "ink" or "accent", frame "none" unless a device clearly suits it).
+- background: "flat" (solid colour fields; best for product-led brands and most clients) or "illustrated" (a calm drawn background each post).
+- rationale: one sentence.`
 }

@@ -14,7 +14,7 @@ export const EFFORT = 'medium' as const
 /** Claude's server-side web search, used when the brief asks for live trend research. */
 export const WEB_SEARCH_TOOL = { type: 'web_search_20260318' as const, name: 'web_search' as const, max_uses: 3 }
 
-export function buildRequest({ context, images, direction, trends }: GenerateRequest) {
+export function buildRequest({ context, images, direction, trends, brand }: GenerateRequest) {
   const logo = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(context.logo)
   const content: Anthropic.Beta.BetaContentBlockParam[] = [
     ...images.map(img => ({
@@ -23,7 +23,7 @@ export function buildRequest({ context, images, direction, trends }: GenerateReq
     })),
     // The logo goes after the photos so photoIndex still counts photos only.
     ...(logo ? [{ type: 'image' as const, source: { type: 'base64' as const, media_type: logo[1] as 'image/png', data: logo[2]! } }] : []),
-    { type: 'text', text: buildUserPrompt(context, images.length, direction, trends) },
+    { type: 'text', text: buildUserPrompt(context, images.length, direction, trends, brand) },
   ]
   return {
     system: SYSTEM_PROMPT,
