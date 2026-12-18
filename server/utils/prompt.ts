@@ -112,7 +112,7 @@ Call to action: ${or(c.cta, '(choose one)')}
 Avoid: ${or(c.avoid, '(nothing specified)')}
 </client_context>
 
-${brand ? `${brandSystemText(brand)}
+${quickNote(c)}${brand ? `${brandSystemText(brand)}
 
 ` : ''}<formats>
 ${formats}
@@ -185,4 +185,16 @@ Define their brand system:
 - brandStyle: how the business name is set as a wordmark when there is no logo (font "headline" or "body", weight, upper, spacing, color "ink" or "accent", frame "none" unless a device clearly suits it).
 - background: "flat" (solid colour fields; best for product-led brands and most clients) or "illustrated" (a calm drawn background each post).
 - rationale: one sentence.`
+}
+
+/** A short request with few details: Claude fills the gaps from the request, brand kit and photos. */
+function quickNote(c: ClientContext): string {
+  const missing = [!c.offer.trim() && 'offer', !c.audience.trim() && 'audience', !c.goal.trim() && 'goal', !c.cta.trim() && 'call to action'].filter(Boolean)
+  if (!missing.length) return ''
+  return `<request>
+The client gave a short request rather than a full brief: "${c.brief.trim() || '(none; make a good post for this brand)'}".
+Work out the missing ${missing.join(', ')} yourself from that request, the brand kit, the business and the photos, the way a good agency would from a one-line client message. For example "launch this product" means a launch post for the product in the photos. Name or describe products only from what the request, context or photos show; never invent prices, dates or claims.
+</request>
+
+`
 }
