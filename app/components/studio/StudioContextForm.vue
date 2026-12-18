@@ -7,7 +7,12 @@ import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
-const { form, loading, status, error, generate, angle, history, brandKit } = useStudio()
+const { form, loading, status, error, generate, angle, history, brandKit, mode } = useStudio()
+const modeModel = computed({
+  get: () => mode.value,
+  set: (v: unknown) => { if (v === 'quick' || v === 'detailed') mode.value = v },
+})
+const EXAMPLES = ['Launch this product', 'Weekend promo for this', 'Announce our new flavour', 'Christmas post']
 
 const pill = 'h-9 rounded-full border border-input px-3.5 text-sm font-normal hover:border-foreground hover:bg-transparent hover:text-foreground data-[state=on]:border-foreground data-[state=on]:bg-foreground data-[state=on]:text-background'
 const colorFields = [
@@ -33,7 +38,34 @@ const voice = computed({
 
 <template>
   <form class="min-w-0" autocomplete="off" @submit.prevent="generate">
+    <div class="mb-4 flex flex-wrap items-center gap-3">
+      <ToggleGroup v-model="modeModel" type="single" :spacing="2" class="justify-start" aria-label="Brief mode">
+        <ToggleGroupItem value="quick" :class="pill">Quick</ToggleGroupItem>
+        <ToggleGroupItem value="detailed" :class="pill">Detailed brief</ToggleGroupItem>
+      </ToggleGroup>
+      <span class="text-[13px] text-muted-foreground">{{ mode === 'quick' ? 'Say what you want; Claude works out the rest.' : 'Every detail, for full control.' }}</span>
+    </div>
     <StudioBrandKit />
+
+    <template v-if="mode === 'quick'">
+      <div class="grid gap-4 border-t py-6">
+        <StudioField v-if="!brandKit" label="Business name" for="q-business"><Input id="q-business" v-model="form.business" class="h-11 text-base" placeholder="e.g. Qahwa House" /></StudioField>
+        <StudioField label="What do you want to post?" for="q-brief">
+          <Textarea id="q-brief" v-model="form.brief" class="text-base" rows="3" placeholder="e.g. Launch this product. It's our new cardamom cold brew, out this Friday." />
+        </StudioField>
+        <div class="flex flex-wrap gap-2">
+          <Button v-for="ex in EXAMPLES" :key="ex" type="button" variant="outline" class="h-8 rounded-full text-[13px] font-normal" @click="form.brief = ex">{{ ex }}</Button>
+        </div>
+      </div>
+      <StudioFormSection :step="1" title="Photos (product, place or people)" :icon="ImagesIcon">
+        <StudioPhotoUploader />
+      </StudioFormSection>
+      <StudioFormSection id="sizes" :step="2" title="Sizes" :icon="RatioIcon">
+        <StudioSizePicker />
+      </StudioFormSection>
+    </template>
+
+    <template v-else>
     <StudioFormSection :step="1" title="Business" :icon="Building2Icon">
       <div class="grid gap-3 sm:grid-cols-2">
         <StudioField label="Business name" for="business"><Input id="business" v-model="form.business" class="h-11 text-base" placeholder="e.g. Northwind Studio" /></StudioField>
@@ -104,6 +136,7 @@ const voice = computed({
     <StudioFormSection id="sizes" :step="6" title="Sizes" :icon="RatioIcon">
       <StudioSizePicker />
     </StudioFormSection>
+    </template>
 
     <div class="flex flex-wrap items-center gap-3 border-t pt-5">
       <StudioEstimate />

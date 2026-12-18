@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { PlusIcon, SaveIcon, SparklesIcon, SwatchBookIcon, Trash2Icon } from '@lucide/vue'
+import { PencilIcon, PlusIcon, SaveIcon, SparklesIcon, SwatchBookIcon, Trash2Icon } from '@lucide/vue'
 import type { BrandStyle } from '#shared/types/creative'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -31,6 +31,11 @@ function setNameStyle(key: keyof BrandStyle, v: unknown) {
   brandKit.value.system.brandStyle = { ...brandKit.value.system.brandStyle, [key]: value } as BrandStyle
 }
 const select = 'h-9 rounded-full text-[13px]'
+/** A saved kit stays folded away; a new or just-proposed one opens for review. */
+const editing = ref(false)
+watch(proposing, (v) => { if (!v) editing.value = true })
+watch(() => brandKit.value?.id, () => { editing.value = false })
+const open = computed(() => !!brandKit.value && (!brandKit.value.id || editing.value))
 </script>
 
 <template>
@@ -46,12 +51,16 @@ const select = 'h-9 rounded-full text-[13px]'
       <Button type="button" variant="outline" class="h-9 rounded-full" :disabled="proposing" title="Claude reads the brief, photos and logo and proposes a brand system (about $0.03)" @click="proposeBrandKit">
         <Spinner v-if="proposing" /><SparklesIcon v-else /> {{ brandKit ? 'Re-propose' : 'Let Claude propose' }}
       </Button>
+      <Button v-if="brandKit?.id" type="button" variant="ghost" class="h-9 rounded-full" @click="editing = !editing"><PencilIcon /> {{ editing ? 'Hide kit' : 'Edit kit' }}</Button>
+      <span v-if="brandKit && !open" class="flex items-center gap-1" aria-hidden="true">
+        <span v-for="c in Object.values(brandKit.system.palette)" :key="c" class="size-4 rounded-full border" :style="{ background: c }" />
+      </span>
     </div>
     <p v-if="!brandKit" class="mt-2 text-[13px] text-muted-foreground">
       A brand kit keeps a client's posts consistent: their concept, what they want to show, and fixed colours, type and details. Pick one, start one, or let Claude propose one from the brief, photos and logo.
     </p>
 
-    <div v-else class="mt-4 grid gap-4">
+    <div v-else-if="open" class="mt-4 grid gap-4">
       <StudioField label="Kit name" for="kit-name"><Input id="kit-name" v-model="brandKit.name" class="h-10" /></StudioField>
       <StudioField label="Concept: what the brand stands for and the world its posts live in" for="kit-concept">
         <Textarea id="kit-concept" v-model="brandKit.system.concept" rows="2" placeholder="e.g. Modern Saudi coffee culture, warm and social, made for sharing" />

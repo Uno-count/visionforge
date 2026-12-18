@@ -147,6 +147,8 @@ export const useStudio = createGlobalState(() => {
   const history = ref<string[]>([])
   /** Live trend research: Claude searches the web before writing (paid per search). */
   const webSearch = useLocalStorage('visionforge:web-search', false)
+  /** "quick": one request line, photos and sizes; Claude works out the rest. "detailed": the full brief. */
+  const mode = useLocalStorage<'quick' | 'detailed'>('visionforge:mode', 'quick')
   const activeSize = ref(form.value.sizes[0] ?? 'ig-square')
   const seed = ref(hashString(SAMPLE_CREATIVE.headline))
   const loading = ref(false)
@@ -215,7 +217,8 @@ export const useStudio = createGlobalState(() => {
       .filter(p => p.img.naturalWidth)
       .map(p => ({ mediaType: 'image/jpeg', data: imageToBase64(p.img) }))
     return {
-      context: form.value,
+      // Quick mode sends only what it shows: the details hidden in the full brief are left for Claude to work out.
+      context: mode.value === 'quick' ? { ...form.value, offer: '', goal: '', cta: '' } : form.value,
       images,
       direction: { angle: angle.value, avoid: history.value.slice(-8) },
       trends: { webSearch: webSearch.value },
@@ -236,7 +239,7 @@ export const useStudio = createGlobalState(() => {
 
   async function refreshEstimate() {
     const c = form.value
-    if (!c.business.trim() && !c.about.trim()) {
+    if (!c.business.trim() && !c.about.trim() && !c.brief.trim()) {
       estimate.value = null
       return
     }
@@ -258,7 +261,7 @@ export const useStudio = createGlobalState(() => {
   }
 
   if (import.meta.client)
-    watchDebounced([form, photos, angle, history, webSearch, brandKit], refreshEstimate, { deep: true, debounce: 1200 })
+    watchDebounced([form, photos, angle, history, webSearch, brandKit, mode], refreshEstimate, { deep: true, debounce: 1200 })
 
   // A different client starts a fresh history.
   watch(() => form.value.business.trim().toLowerCase(), () => { history.value = [] })
@@ -388,8 +391,8 @@ export const useStudio = createGlobalState(() => {
   async function generate() {
     error.value = ''
     const c = form.value
-    if (!c.business.trim() && !c.about.trim()) {
-      error.value = 'Add at least the business name or what it does.'
+    if (!c.business.trim() && !c.about.trim() && !c.brief.trim()) {
+      error.value = 'Say what you want to post, or add the business name.'
       return
     }
     loading.value = true
@@ -437,7 +440,7 @@ export const useStudio = createGlobalState(() => {
 
   return {
     logoImage,
-    brandKit, brandKits, proposing, loadBrandKits, useBrandKit, newBrandKit, saveBrandKit, deleteBrandKit, proposeBrandKit,
+    mode, brandKit, brandKits, proposing, loadBrandKits, useBrandKit, newBrandKit, saveBrandKit, deleteBrandKit, proposeBrandKit,
     form, photos, heroIndex, heroPhoto, creative, isSample, layout, backdrop, illustration, backgrounds, designs, originalPalette, angle, history, activeSize, seed,
     webSearch,
     loading, status, error, orderedSizes, maxPhotos: MAX_PHOTOS,
