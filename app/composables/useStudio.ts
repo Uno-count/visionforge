@@ -244,8 +244,17 @@ export const useStudio = createGlobalState(() => {
   function loadSample() {
     form.value = structuredClone(SAMPLE_CONTEXT)
   }
+  /** Starts over: empty brief, no photos, no brand kit (saved kits stay saved). */
   function clearForm() {
     form.value = { ...structuredClone(EMPTY_CONTEXT), sizes: form.value.sizes }
+    for (const p of photos.value) URL.revokeObjectURL(p.url)
+    photos.value = []
+    heroIndex.value = 0
+    brandKit.value = null
+    proposals.value = []
+    angle.value = 'auto'
+    error.value = ''
+    status.value = ''
   }
 
   function nextVariation() {
