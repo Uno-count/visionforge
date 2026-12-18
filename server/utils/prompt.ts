@@ -26,7 +26,7 @@ Brand concept: ${or(b.concept, '(not written yet; infer it from the context)')}
 What they want their content to show and say: ${or(b.contentWants, '(not written yet; infer it from the context)')}
 Colours: main background ${b.palette.bg}, second background ${b.palette.alt}, text ${b.palette.ink}, accent ${b.palette.accent}. palette.bg must be the main or the second background, palette.ink the text colour (or the main background colour when the second background is dark), palette.accent the accent. No other colours anywhere, including the illustration.
 typeface: "${b.typeface}". Headlines are set in ${cases[b.headlineCase]} (the renderer applies the case; write the headline naturally).
-ctaStyle: "${b.ctaStyle}". brandStyle: ${JSON.stringify(b.brandStyle)}.
+ctaStyle: "${b.ctaStyle}". brandStyle: ${JSON.stringify(b.brandStyle)}.${b.designNotes?.trim() ? `\nBrand guidelines (follow them):\n${b.designNotes.trim()}` : ''}
 Background: ${b.background === 'flat'
     ? 'flat colour. backgroundSvg is only a subtle variant of the flat field: the bg rect plus at most two large, quiet geometric shapes in the brand colours (a colour band, a big circle or arch). No motifs or objects. altBackgrounds is an empty array.'
     : 'illustrated, in the brand colours only, calm and consistent across posts.'}
@@ -175,7 +175,8 @@ Brief: ${or(c.brief ?? '')}
 Avoid: ${or(c.avoid ?? '', '(nothing specified)')}
 </client_context>
 
-Define their brand system:
+Propose 3 clearly different directions for their brand system (for example one warm and editorial, one bold and graphic, one quiet and premium, but choose what fits this client). Each direction defines:
+- name: 2 or 3 words.
 - concept: the idea the brand stands for and the world its posts live in.
 - contentWants: what their posts should show and say, as recurring themes or series (products, moments, people, offers), and what to avoid.
 - palette: 4 colours. bg (main background, usually a calm light or deep colour taken from the logo or the products), alt (a second background for variety across the series, often a deep brand colour), ink (text, readable on bg), accent (one strong colour for buttons and tags). Flat, confident colours that suit the products in the photos. Avoid default dark backgrounds with orange or neon.
@@ -184,7 +185,9 @@ Define their brand system:
 - ctaStyle: "pill", "block", "outline", "underline", "ticket", "brutal" or "arrow".
 - brandStyle: how the business name is set as a wordmark when there is no logo (font "headline" or "body", weight, upper, spacing, color "ink" or "accent", frame "none" unless a device clearly suits it).
 - background: "flat" (solid colour fields; best for product-led brands and most clients) or "illustrated" (a calm drawn background each post).
-- rationale: one sentence.`
+- designNotes: their brand guidelines in 3 to 6 short lines: photography (how products and people are shown), layout (where the headline and product usually sit), details (tags, rules, logo placement), and what never to do.
+- rationale: one sentence.
+Make every direction usable: text readable on both backgrounds, and two backgrounds that are clearly different.`
 }
 
 /** A short request with few details: Claude fills the gaps from the request, brand kit and photos. */

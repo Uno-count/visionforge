@@ -59,6 +59,8 @@ export const brandSystemSchema = z.object({
   brandStyle: brandStyleSchema,
   /** "flat": solid colour fields (the default); "illustrated": Claude draws a background per post. */
   background: z.enum(['flat', 'illustrated']),
+  /** Brand guidelines in a few lines: photography, layout and detail rules, and what never to do. */
+  designNotes: z.string().max(2000).default(''),
 })
 export type BrandSystem = z.infer<typeof brandSystemSchema>
 

@@ -15,7 +15,7 @@ const bodySchema = z.object({
 const proposalFormat = betaZodOutputFormat(brandProposalSchema)
 
 /** Claude proposes a brand system (concept, content, palette, type and details) from the client's context, photos and logo. */
-export default defineEventHandler(async (event): Promise<{ system: BrandSystem, rationale: string, costUsd: number }> => {
+export default defineEventHandler(async (event): Promise<{ directions: { name: string, rationale: string, system: BrandSystem }[], costUsd: number }> => {
   const t0 = Date.now()
   const body = await readValidatedBody(event, b => bodySchema.safeParse(b))
   if (!body.success) throw createError({ statusCode: 400, statusMessage: 'Invalid request', data: body.error.issues })
@@ -32,7 +32,7 @@ export default defineEventHandler(async (event): Promise<{ system: BrandSystem, 
   try {
     message = await anthropic(event).beta.messages.parse({
       model,
-      max_tokens: 6000,
+      max_tokens: 10000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       output_config: { effort: 'low', format: proposalFormat },
@@ -49,7 +49,7 @@ export default defineEventHandler(async (event): Promise<{ system: BrandSystem, 
   const models = mergeModels(usageByModel(message, overrides))
   const costUsd = models.reduce((n, m) => n + (m.costUsd ?? 0), 0)
   const parsed = brandProposalSchema.safeParse(message.parsed_output)
-  const ok = message.stop_reason !== 'refusal' && parsed.success
+  const ok = message.stop_reason !== 'refusal' && parsed.success && parsed.data.directions.length > 0
   const usage: GenerationUsage = {
     version: USAGE_VERSION,
     id: crypto.randomUUID(),
@@ -74,22 +74,26 @@ export default defineEventHandler(async (event): Promise<{ system: BrandSystem, 
   console.info(`[brands/propose] ${usage.status} ${formatUsd(costUsd)}`)
   if (!ok || !parsed.success) throw createError({ statusCode: 502, statusMessage: message.stop_reason === 'refusal' ? 'Claude declined this request.' : 'The proposal was incomplete. Please try again.' })
 
-  const p = parsed.data
   const hex = (c: string, f: string) => {
     const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c.trim())
     if (!m) return f
     const h = m[1]!.length === 3 ? m[1]!.split('').map(x => x + x).join('') : m[1]!
     return `#${h.toLowerCase()}`
   }
-  const system: BrandSystem = {
-    concept: p.concept.slice(0, 1500),
-    contentWants: p.contentWants.slice(0, 1500),
-    palette: { bg: hex(p.palette.bg, '#f3ead8'), alt: hex(p.palette.alt, '#5b1a1f'), ink: hex(p.palette.ink, '#2a1a14'), accent: hex(p.palette.accent, '#b8372c') },
-    typeface: p.typeface,
-    headlineCase: p.headlineCase,
-    ctaStyle: p.ctaStyle,
-    brandStyle: p.brandStyle,
-    background: p.background,
-  }
-  return { system, rationale: p.rationale, costUsd }
+  const directions = parsed.data.directions.slice(0, 3).map((p, i) => ({
+    name: (p.name.trim() || `Direction ${i + 1}`).slice(0, 40),
+    rationale: p.rationale,
+    system: {
+      concept: p.concept.slice(0, 1500),
+      contentWants: p.contentWants.slice(0, 1500),
+      palette: { bg: hex(p.palette.bg, '#f3ead8'), alt: hex(p.palette.alt, '#5b1a1f'), ink: hex(p.palette.ink, '#2a1a14'), accent: hex(p.palette.accent, '#b8372c') },
+      typeface: p.typeface,
+      headlineCase: p.headlineCase,
+      ctaStyle: p.ctaStyle,
+      brandStyle: p.brandStyle,
+      background: p.background,
+      designNotes: p.designNotes.slice(0, 2000),
+    } satisfies BrandSystem,
+  }))
+  return { directions, costUsd }
 })

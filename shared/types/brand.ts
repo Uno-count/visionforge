@@ -31,7 +31,8 @@ export interface BrandKit extends BrandKitInput {
 }
 
 /** What Claude returns when proposing a brand system. Colours are plain strings here and checked afterwards. */
-export const brandProposalSchema = z.object({
+const directionSchema = z.object({
+  name: z.string().describe('2 or 3 words naming this direction, e.g. "Warm editorial".'),
   concept: z.string().describe('2 to 4 sentences: the brand idea the posts express (what it stands for, its world, its mood).'),
   contentWants: z.string().describe('2 to 4 sentences: what their posts should show and say (products, moments, recurring themes and series), and what to avoid.'),
   palette: z.object({
@@ -45,7 +46,14 @@ export const brandProposalSchema = z.object({
   ctaStyle: z.enum(ctaStyleKeys),
   brandStyle: brandStyleSchema,
   background: z.enum(['flat', 'illustrated']),
-  rationale: z.string().describe('One sentence on how the client context led to this system.'),
+  designNotes: z.string().describe('3 to 6 short rules, one per line, for photography, layout and details (e.g. "Product held in hand on the flat background", "Headline top left, product bottom right", "One small pill tag per post"), and what never to do.'),
+  rationale: z.string().describe('One sentence on how the client context led to this direction.'),
+})
+export type BrandDirection = z.infer<typeof directionSchema>
+
+/** Claude proposes three clearly different directions to choose from. */
+export const brandProposalSchema = z.object({
+  directions: z.array(directionSchema).describe('Exactly 3 clearly different directions.'),
 })
 
 export const DEFAULT_BRAND_SYSTEM: BrandSystem = {
@@ -57,4 +65,5 @@ export const DEFAULT_BRAND_SYSTEM: BrandSystem = {
   ctaStyle: 'pill',
   brandStyle: { font: 'headline', weight: 'bold', upper: false, spacing: 'tight', color: 'ink', frame: 'none' },
   background: 'flat',
+  designNotes: '',
 }
