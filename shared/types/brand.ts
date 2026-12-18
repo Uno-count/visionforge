@@ -46,6 +46,7 @@ const directionSchema = z.object({
   ctaStyle: z.enum([...ctaStyleKeys, 'auto']),
   brandStyle: brandStyleSchema,
   background: z.enum(['flat', 'illustrated']),
+  style: z.enum(['editorial', 'vibrant']).describe('"editorial": flat, restrained, premium. "vibrant": gradient background, decorative props, big bold product poster.'),
   designNotes: z.string().describe('3 to 6 short rules, one per line, for photography, layout and details (e.g. "Product held in hand on the flat background", "Headline top left, product bottom right", "One small pill tag per post"), and what never to do.'),
   rationale: z.string().describe('One sentence on how the client context led to this direction.'),
 })
@@ -66,4 +67,6 @@ export const DEFAULT_BRAND_SYSTEM: BrandSystem = {
   brandStyle: { font: 'headline', weight: 'bold', upper: false, spacing: 'tight', color: 'ink', frame: 'none' },
   background: 'flat',
   designNotes: '',
+  style: 'editorial',
+  references: [],
 }

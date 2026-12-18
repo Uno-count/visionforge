@@ -23,6 +23,11 @@ export function buildRequest({ context, images, direction, trends, brand, cutout
     })),
     // The logo goes after the photos so photoIndex still counts photos only.
     ...(logo ? [{ type: 'image' as const, source: { type: 'base64' as const, media_type: logo[1] as 'image/png', data: logo[2]! } }] : []),
+    // Then the brand kit's style references.
+    ...(brand?.references ?? []).flatMap((r) => {
+      const m = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(r)
+      return m ? [{ type: 'image' as const, source: { type: 'base64' as const, media_type: m[1] as 'image/jpeg', data: m[2]! } }] : []
+    }),
     { type: 'text', text: buildUserPrompt(context, images.length, direction, trends, brand, cutouts) },
   ]
   return {

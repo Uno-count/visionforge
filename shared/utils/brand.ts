@@ -33,8 +33,8 @@ export function applyBrandSystem(c: Creative, b: BrandSystem): Creative {
     ctaStyle: b.ctaStyle === 'auto' ? c.ctaStyle : b.ctaStyle,
     brandStyle: { ...b.brandStyle },
     headlineCase: b.headlineCase,
-    flat: b.background === 'flat',
-    altBackgrounds: b.background === 'flat' ? [] : c.altBackgrounds,
+    flat: b.background === 'flat' && b.style !== 'vibrant',
+    altBackgrounds: b.background === 'flat' && b.style !== 'vibrant' ? [] : c.altBackgrounds,
   }
 }
 

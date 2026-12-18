@@ -62,6 +62,10 @@ export const brandSystemSchema = z.object({
   background: z.enum(['flat', 'illustrated']),
   /** Brand guidelines in a few lines: photography, layout and detail rules, and what never to do. */
   designNotes: z.string().max(2000).default(''),
+  /** "editorial": flat and restrained; "vibrant": gradient, decorative props, big product poster. */
+  style: z.enum(['editorial', 'vibrant']).default('editorial'),
+  /** Posters the client likes (JPEG data URLs), shown to Claude as the look to match. */
+  references: z.array(z.string().max(600_000).regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/)).max(3).default([]),
 })
 export type BrandSystem = z.infer<typeof brandSystemSchema>
 

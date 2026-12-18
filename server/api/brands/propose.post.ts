@@ -93,6 +93,8 @@ export default defineEventHandler(async (event): Promise<{ directions: { name: s
       brandStyle: p.brandStyle,
       background: p.background,
       designNotes: p.designNotes.slice(0, 2000),
+      style: p.style,
+      references: [],
     } satisfies BrandSystem,
   }))
   return { directions, costUsd }

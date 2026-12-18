@@ -5,17 +5,32 @@ export const SYSTEM_PROMPT = `You are VisionForge, a senior creative director an
 You turn a client's business context, brand, audience and creative brief into one on-brand social media creative.
 Write copy that sounds like the brand, not like an ad template. Never invent prices, discounts, dates, awards, statistics or facts that are not in the context.
 Every creative should feel like a fresh idea, not a fill-in-the-blanks template. Avoid stock ad phrases such as "is here", "discover", "elevate", "experience the", "look no further", "unleash" and "game-changer", and don't start the headline with the product name every time.
-As art director your taste is that of a good independent design studio: confident, restrained and editorial. Posts should look designed by a person for this brand, never generated: one clear idea, one hero, few elements, lots of space.`
+As art director your taste is that of a good independent design studio. Posts should look designed by a person for this brand, never generated: one clear idea, one hero, everything aligned, nothing random.`
 
-/** The visual language every design follows. */
-const DESIGN_LANGUAGE = `Design language (follow it closely; it is what makes the posts look designed rather than generated):
-- Flat colour fields. The background is one solid brand colour, sometimes split into two big colour blocks. No gradients, glows, drop shadows, glossy effects, clip-art or busy patterns.
-- One hero. Usually the product photo, big and cropped with intent (it may bleed off an edge), or a huge headline when there is no photo. Everything else is small and quiet.
+export type DesignStyle = 'editorial' | 'vibrant'
+
+/** The visual languages. Editorial is calm and restrained; vibrant is a bright, decorated product poster. */
+const EDITORIAL = `Design language: EDITORIAL (follow it closely; it is what makes the posts look designed rather than generated):
+- Flat colour fields. The background is one solid brand colour, sometimes split into two big colour blocks. No gradients, glows, glossy effects, clip-art or busy patterns.
+- One hero. Usually the product, big and cropped with intent (it may bleed off an edge), or a huge headline when there is no photo. Everything else is small and quiet.
 - Big, tight headlines: short (2 to 6 words), set large so they dominate, few lines, aligned to a clear margin. Supporting text is small.
 - Small details instead of decoration: one or two little pill tags (sticker kind "pill") for a product name, price, flavour or date, a thin rule, a small logo or wordmark in a corner. No starbursts, ribbons or stamps unless the brief is a loud sale.
-- Generous, consistent margins (about 0.07 of the canvas) and a clear grid: align things to each other. Asymmetry is good; clutter is not.
-- Little or no rotation. Panels have square or slightly rounded corners, never pill-shaped blobs.
+- Generous, consistent margins (about 0.07 of the canvas) and a clear grid. Asymmetry is good; clutter is not. Little or no rotation.
 - Think of the posts as a series: the same type, colours and details every time, with the idea and the photo changing.`
+
+const VIBRANT = `Design language: VIBRANT (a bright, eye-catching product poster, like a good summer drink or launch flyer):
+- A soft two-tone gradient background in the brand colours (for example peach to pink, or cream to the accent's light tint), drawn in backgroundSvg.
+- The product is the hero: very big (60 to 80% of the canvas height), usually standing at the bottom and bleeding off the bottom edge, slightly off-centre.
+- Decoration lives in the background illustration: a few large props from the product's world (leaves, fruit, ice, beans, flowers, fabric, waves) entering from the edges and corners, partly cropped by the frame, in deeper and lighter tones of the palette; plus a few tiny doodles (dot clusters, a thin squiggle line, small dashes). Keep the area behind the headline and the middle calm.
+- A big, bold headline (2 to 4 words, often 2 lines) in a light colour on the gradient, top area, right or left aligned; a short supporting line; an offer line (a discount or "new") made louder when the brief has one.
+- One organic colour blob or panel in a corner (radius large) that holds the logo or name, or a sticker for the offer.
+- Energetic but tidy: everything aligned to clear margins; no more than 2 stickers.`
+
+function designLanguage(style: DesignStyle | 'auto'): string {
+  if (style === 'vibrant') return VIBRANT
+  if (style === 'editorial') return EDITORIAL
+  return `Choose the design language that fits this brand and product, and use it for every design:\n\n${EDITORIAL}\n\n${VIBRANT}`
+}
 
 /** The client's brand kit as fixed rules. */
 function brandSystemText(b: BrandSystem): string {
@@ -27,7 +42,8 @@ What they want their content to show and say: ${or(b.contentWants, '(not written
 Colours: main background ${b.palette.bg}, second background ${b.palette.alt}, text ${b.palette.ink}, accent ${b.palette.accent}. palette.bg must be the main or the second background, palette.ink the text colour (or the main background colour when the second background is dark), palette.accent the accent. No other colours anywhere, including the illustration.
 typeface: "${b.typeface}". Headlines are set in ${cases[b.headlineCase]} (the renderer applies the case; write the headline naturally).
 ctaStyle: ${b.ctaStyle === 'auto' ? 'decide per post, following the button rules below' : `"${b.ctaStyle}"`}. brandStyle: ${JSON.stringify(b.brandStyle)}.${b.designNotes?.trim() ? `\nBrand guidelines (follow them):\n${b.designNotes.trim()}` : ''}
-Background: ${b.background === 'flat'
+Style: ${b.style === 'vibrant' ? 'VIBRANT' : 'EDITORIAL'} (see the design language below).${b.references?.length ? `\nThe style reference images attached (after the photos and logo) show the look this client wants: match their mood, colour treatment, decoration, type scale and layout ideas, in this brand's colours, without copying their text or logos.` : ''}
+Background: ${b.style === 'vibrant' ? 'illustrated: a gradient with decorative props, as the vibrant language describes. altBackgrounds: two variations of it.' : b.background === 'flat'
     ? 'flat colour. backgroundSvg is only a subtle variant of the flat field: the bg rect plus at most two large, quiet geometric shapes in the brand colours (a colour band, a big circle or arch). No motifs or objects. altBackgrounds is an empty array.'
     : 'illustrated, in the brand colours only, calm and consistent across posts.'}
 </brand_system>`
@@ -61,7 +77,7 @@ const SVG_RULES = `backgroundSvg: draw a flat vector illustration for the backgr
 - A complete <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000"> element. Start with a full-size rect in the palette bg colour.
 - Use only the palette colours (with opacity if needed). Shapes only: path, circle, ellipse, rect, polygon, polyline, line, g, defs, linearGradient, radialGradient, stop.
 - No text or letters, no logos, no faces, no images, no links, no scripts, no filters. Under 6000 characters.
-- Keep it restrained: a few large flat shapes, not a busy scene. Keep large calm areas so copy reads well on top. It is cropped to fill each format, so keep key motifs away from the very edges.`
+- Follow the design language: for editorial, a few large flat shapes, not a scene; for vibrant, a gradient with props entering from the edges and corners (partly cropped) and tiny doodles. Either way keep large calm areas so copy reads well on top. It is cropped to fill each format.`
 
 function compositionRules(c: ClientContext, photoCount: number): string {
   const shapes = [...new Set(c.sizes.map(k => sizeByKey(k)).map(s => aspectOf(s.width, s.height)))]
@@ -129,12 +145,12 @@ ${trendsText(trends)}
 
 Write one caption for each format id above: LinkedIn more professional, X under 260 characters, Stories and TikTok short and hooky, Instagram with line breaks. Keep hashtags out of the captions.
 Choose the layout that suits the photo and the goal: "overlay" (text over a full-bleed photo), "split" (photo and a colour panel), "frame" (photo in a rounded card on the background colour) or "poster" (giant headline, small photo).
-${DESIGN_LANGUAGE}
+${designLanguage(brand ? (brand.style ?? 'editorial') : 'auto')}
 ${SVG_RULES}
 ${compositionRules(c, photoCount)}
 Also choose a fallback template layout (layout), used only for a shape no design covers.
 Name that illustration in backgroundName (2 or 3 words).
-${brand?.background === 'flat' ? 'altBackgrounds: an empty array (the brand uses flat colour).' : `altBackgrounds: two more backgrounds, each a different idea from the main illustration and from each other (for example a repeating pattern of one motif from the brief, a big cropped close-up of one object, or an abstract texture taken from the photo or the culture), with a 2 or 3 word name. Same rules as the illustration, but each under 3000 characters and calmer, so copy reads well on top.`}
+${brand?.background === 'flat' && brand.style !== 'vibrant' ? 'altBackgrounds: an empty array (the brand uses flat colour).' : `altBackgrounds: two more backgrounds, each a different idea from the main illustration and from each other (for example a repeating pattern of one motif from the brief, a big cropped close-up of one object, or an abstract texture taken from the photo or the culture), with a 2 or 3 word name. Same rules as the illustration, but each under 3000 characters and calmer, so copy reads well on top.`}
 Also choose a fallback backdrop pattern, used only if no background can be shown: "glow", "mesh", "grid", "stripes", "dots", "waves" or "burst".
 Choose the typeface that fits the brand voice: ${TYPEFACE_TEXT}.
 Decide whether the image needs a button at all (ctaStyle). A social post is not a web page: nothing on it can be clicked, and the call to action usually belongs in the caption. Default to "none" (no button; the design is cleaner). Use a button only when it carries something worth seeing on the image, such as a promo code, a date or a clear "order now" for a launch, and then pick the style that fits: "pill" (rounded, soft and friendly), "block" (square corners, uppercase, confident and modern), "outline" (thin border, quiet and premium), "underline" (text link with a thick accent underline, editorial and understated), "ticket" (a coupon with notched edges, for promo codes, discounts and sales), "brutal" (hard border with a solid offset shadow, loud and playful, youth and streetwear) or "arrow" (uppercase text with a long arrow line, minimal and architectural).
@@ -176,7 +192,7 @@ Brief: ${or(c.brief ?? '')}
 Avoid: ${or(c.avoid ?? '', '(nothing specified)')}
 </client_context>
 
-Propose 3 clearly different directions for their brand system (for example one warm and editorial, one bold and graphic, one quiet and premium, but choose what fits this client). Each direction defines:
+Propose 3 clearly different directions for their brand system (for example one warm and editorial, one vibrant and decorated, one quiet and premium, but choose what fits this client). Each direction defines:
 - name: 2 or 3 words.
 - concept: the idea the brand stands for and the world its posts live in.
 - contentWants: what their posts should show and say, as recurring themes or series (products, moments, people, offers), and what to avoid.
@@ -185,6 +201,7 @@ Propose 3 clearly different directions for their brand system (for example one w
 - headlineCase: "lower" (relaxed and modern), "sentence", "upper" (loud) or "title".
 - ctaStyle: "auto" (recommended: decide per post, usually no button on the image), "none", "pill", "block", "outline", "underline", "ticket", "brutal" or "arrow".
 - brandStyle: how the business name is set as a wordmark when there is no logo (font "headline" or "body", weight, upper, spacing, color "ink" or "accent", frame "none" unless a device clearly suits it).
+- style: "editorial" (flat, restrained, premium) or "vibrant" (gradient background, decorative props from the product's world, big bold product poster; great for drinks, food, beauty, launches and promos). Make at least one direction vibrant when the products suit it.
 - background: "flat" (solid colour fields; best for product-led brands and most clients) or "illustrated" (a calm drawn background each post).
 - designNotes: their brand guidelines in 3 to 6 short lines: photography (how products and people are shown), layout (where the headline and product usually sit), details (tags, rules, logo placement), and what never to do.
 - rationale: one sentence.
