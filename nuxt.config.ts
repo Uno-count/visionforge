@@ -23,7 +23,6 @@ export default defineNuxtConfig({
     geminiApiKey: '',
     geminiImageModel: 'gemini-3.1-flash-image',
     geminiImageSize: '1K',
-    geminiBaseUrl: 'https://generativelanguage.googleapis.com',
   },
   app: {
     head: {
