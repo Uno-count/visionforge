@@ -1,4 +1,4 @@
-import { createGlobalState, useLocalStorage, watchDebounced } from '@vueuse/core'
+import { createGlobalState, StorageSerializers, useLocalStorage, watchDebounced } from '@vueuse/core'
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import type { BrandStyle, ClientContext, Creative, EstimateResponse, GenerateRequest, GenerateResponse, LayoutKey } from '#shared/types/creative'
@@ -7,6 +7,13 @@ import type { AngleKey } from '#shared/utils/sizes'
 import type { Backdrop } from '~/utils/canvas'
 import { SOCIAL_SIZES } from '#shared/utils/sizes'
 import { DEFAULT_BRAND_STYLE } from '#shared/types/creative'
+import type { BrandKit, BrandKitInput, BrandProfile } from '#shared/types/brand'
+import { DEFAULT_BRAND_SYSTEM } from '#shared/types/brand'
+
+/** The brand kit in use: a saved one (with its id) or a new one not saved yet. */
+export type BrandKitDraft = BrandKitInput & { id?: string }
+
+const PROFILE_KEYS = ['business', 'industry', 'about', 'voice', 'keywords', 'audience', 'avoid', 'language', 'logo'] as const
 
 export interface Photo {
   id: string
@@ -24,6 +31,74 @@ export const useStudio = createGlobalState(() => {
     mergeDefaults: true,
   })
   const photos = shallowRef<Photo[]>([])
+
+  // ---- Brand kits: a client's concept, content and fixed visual rules, so their posts look like one series.
+  const brandKit = useLocalStorage<BrandKitDraft | null>('visionforge:brand-kit:v1', null, { initOnMounted: true, serializer: StorageSerializers.object })
+  const brandKits = ref<BrandKit[]>([])
+  const proposing = ref(false)
+
+  async function loadBrandKits() {
+    try { brandKits.value = await $fetch<BrandKit[]>('/api/brands') }
+    catch (e) { console.error('[brands] could not load', e) }
+  }
+  const profileFromForm = (): BrandProfile => Object.fromEntries(PROFILE_KEYS.map(k => [k, structuredClone(toRawValue(form.value[k]))])) as BrandProfile
+  const toRawValue = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T
+
+  /** Uses a saved kit, filling the brief's client details from it. */
+  function useBrandKit(id: string | null) {
+    if (!id) { brandKit.value = null; return }
+    const kit = brandKits.value.find(k => k.id === id)
+    if (!kit) return
+    brandKit.value = toRawValue({ id: kit.id, name: kit.name, system: kit.system, profile: kit.profile })
+    const p = kit.profile
+    form.value = { ...form.value, ...Object.fromEntries(PROFILE_KEYS.filter(k => p[k] !== undefined).map(k => [k, toRawValue(p[k])])), brandColors: false }
+  }
+  /** Starts a new kit from the brief. */
+  function newBrandKit() {
+    brandKit.value = { name: form.value.business.trim() || 'New brand', system: structuredClone(DEFAULT_BRAND_SYSTEM), profile: profileFromForm() }
+  }
+  async function saveBrandKit() {
+    const k = brandKit.value
+    if (!k) return
+    const body: BrandKitInput = { name: k.name.trim() || form.value.business.trim() || 'Brand', system: k.system, profile: profileFromForm() }
+    try {
+      const saved = k.id
+        ? await $fetch<BrandKit>(`/api/brands/${k.id}`, { method: 'PUT', body })
+        : await $fetch<BrandKit>('/api/brands', { method: 'POST', body })
+      brandKit.value = { id: saved.id, name: saved.name, system: saved.system, profile: saved.profile }
+      await loadBrandKits()
+      toast.success(`Saved brand kit "${saved.name}"`)
+    }
+    catch (e) { toast.error(errorText(e, 'Could not save the brand kit.')) }
+  }
+  async function deleteBrandKit() {
+    const id = brandKit.value?.id
+    if (id) await $fetch(`/api/brands/${id}`, { method: 'DELETE' }).catch(() => undefined)
+    brandKit.value = null
+    await loadBrandKits()
+  }
+  /** Claude proposes the concept, content and visual rules from the brief, photos and logo. */
+  async function proposeBrandKit() {
+    if (!form.value.business.trim() && !form.value.about.trim()) {
+      toast.error('Add at least the business name or what it does.')
+      return
+    }
+    proposing.value = true
+    try {
+      const { images } = await requestBody()
+      const res = await $fetch<{ system: BrandKitInput['system'], rationale: string, costUsd: number }>('/api/brands/propose', { method: 'POST', body: { context: form.value, images } })
+      const prev = brandKit.value
+      brandKit.value = { ...(prev ?? { name: form.value.business.trim() || 'New brand', profile: profileFromForm() }), system: res.system }
+      toast.success(`Brand kit proposed (${formatUsd(res.costUsd)}). Edit it, then save.`, { description: res.rationale })
+    }
+    catch (e) { toast.error(errorText(e, 'Could not propose a brand kit.')) }
+    finally {
+      proposing.value = false
+      await spend.refresh()
+    }
+  }
+  if (import.meta.client) loadBrandKits()
+
   const heroIndex = ref(0)
   const creative = ref<Creative>(structuredClone(SAMPLE_CREATIVE))
   const isSample = ref(true)
@@ -144,6 +219,7 @@ export const useStudio = createGlobalState(() => {
       images,
       direction: { angle: angle.value, avoid: history.value.slice(-8) },
       trends: { webSearch: webSearch.value },
+      brand: brandKit.value ? toRawValue(brandKit.value.system) : null,
     }
   }
 
@@ -182,7 +258,7 @@ export const useStudio = createGlobalState(() => {
   }
 
   if (import.meta.client)
-    watchDebounced([form, photos, angle, history, webSearch], refreshEstimate, { deep: true, debounce: 1200 })
+    watchDebounced([form, photos, angle, history, webSearch, brandKit], refreshEstimate, { deep: true, debounce: 1200 })
 
   // A different client starts a fresh history.
   watch(() => form.value.business.trim().toLowerCase(), () => { history.value = [] })
@@ -200,7 +276,7 @@ export const useStudio = createGlobalState(() => {
 
   function renderInput(): RenderInput {
     const c = creative.value
-    return { headline: c.headline, subline: c.subline, cta: c.cta, palette: c.palette, layout: layout.value, brand: (savedContext.value ?? form.value).business.trim(), seed: seed.value, backdrop: renderBackdrop(illustration.value), typeface: c.typeface, illustration: illustration.value, photo: heroPhoto.value, ctaStyle: c.ctaStyle, brandStyle: c.brandStyle, logo: logoImage.value, compositions: designCompositions(), fallbackLayout: c.layout }
+    return { headline: c.headline, subline: c.subline, cta: c.cta, palette: c.palette, layout: layout.value, brand: (savedContext.value ?? form.value).business.trim(), seed: seed.value, backdrop: renderBackdrop(illustration.value), typeface: c.typeface, illustration: illustration.value, photo: heroPhoto.value, ctaStyle: c.ctaStyle, brandStyle: c.brandStyle, logo: logoImage.value, compositions: designCompositions(), fallbackLayout: c.layout, headlineCase: c.headlineCase }
   }
 
   // ---- History: every generated creative is saved on the server, and edits to it are kept.
@@ -335,7 +411,8 @@ export const useStudio = createGlobalState(() => {
       creative.value = result
       isSample.value = false
       layout.value = result.designs.length ? 'design-0' : result.layout
-      backdrop.value = result.backgroundSvg ? 'bg-0' : result.backdrop
+      // A flat brand starts on its plain colour; the drawn variant is one click away.
+      backdrop.value = result.flat ? 'plain' : result.backgroundSvg ? 'bg-0' : result.backdrop
       history.value = [...history.value, result.headline].slice(-8)
       seed.value = hashString(result.headline)
       if (result.photoIndex !== null && result.photoIndex >= 0 && result.photoIndex < photos.value.length)
@@ -360,6 +437,7 @@ export const useStudio = createGlobalState(() => {
 
   return {
     logoImage,
+    brandKit, brandKits, proposing, loadBrandKits, useBrandKit, newBrandKit, saveBrandKit, deleteBrandKit, proposeBrandKit,
     form, photos, heroIndex, heroPhoto, creative, isSample, layout, backdrop, illustration, backgrounds, designs, originalPalette, angle, history, activeSize, seed,
     webSearch,
     loading, status, error, orderedSizes, maxPhotos: MAX_PHOTOS,

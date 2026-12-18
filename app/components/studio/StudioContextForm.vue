@@ -7,7 +7,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
-const { form, loading, status, error, generate, angle, history } = useStudio()
+const { form, loading, status, error, generate, angle, history, brandKit } = useStudio()
 
 const pill = 'h-9 rounded-full border border-input px-3.5 text-sm font-normal hover:border-foreground hover:bg-transparent hover:text-foreground data-[state=on]:border-foreground data-[state=on]:bg-foreground data-[state=on]:text-background'
 const colorFields = [
@@ -33,6 +33,7 @@ const voice = computed({
 
 <template>
   <form class="min-w-0" autocomplete="off" @submit.prevent="generate">
+    <StudioBrandKit />
     <StudioFormSection :step="1" title="Business" :icon="Building2Icon">
       <div class="grid gap-3 sm:grid-cols-2">
         <StudioField label="Business name" for="business"><Input id="business" v-model="form.business" class="h-11 text-base" placeholder="e.g. Northwind Studio" /></StudioField>
@@ -49,7 +50,8 @@ const voice = computed({
         </ToggleGroup>
       </StudioField>
       <StudioLogoInput v-model="form.logo" />
-      <div class="grid gap-3">
+      <p v-if="brandKit" class="text-[13px] text-muted-foreground">Colours, type and details come from the brand kit above.</p>
+      <div v-else class="grid gap-3">
         <label class="flex cursor-pointer items-start gap-3">
           <input v-model="form.brandColors" type="checkbox" class="mt-1 size-4 accent-[var(--color-brand)]">
           <span>

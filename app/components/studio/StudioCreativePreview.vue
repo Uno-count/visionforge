@@ -13,14 +13,6 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 const { form, creative, layout, backdrop, illustration, backgrounds, designs, originalPalette, activeSize, seed, heroPhoto, photos, loading, orderedSizes, nextVariation, generate, estimate, renderInput, logoImage } = useStudio()
 const paletteEdited = computed(() => (['bg', 'ink', 'accent'] as const).some(k => creative.value.palette[k] !== originalPalette.value[k]))
 /** The name's style, as Claude designed it (only used when there is no logo). */
-const NAME_FIELDS = [
-  { key: 'font', label: 'Font', options: [{ value: 'headline', name: 'Headline' }, { value: 'body', name: 'Clean sans' }] },
-  { key: 'weight', label: 'Weight', options: [{ value: 'bold', name: 'Bold' }, { value: 'regular', name: 'Regular' }] },
-  { key: 'upper', label: 'Case', options: [{ value: false, name: 'As typed' }, { value: true, name: 'Uppercase' }] },
-  { key: 'spacing', label: 'Spacing', options: [{ value: 'tight', name: 'Tight' }, { value: 'normal', name: 'Normal' }, { value: 'wide', name: 'Wide' }] },
-  { key: 'color', label: 'Colour', options: [{ value: 'ink', name: 'Text' }, { value: 'accent', name: 'Accent' }] },
-  { key: 'frame', label: 'Frame', options: [{ value: 'none', name: 'None' }, { value: 'underline', name: 'Underline' }, { value: 'bar', name: 'Bar' }, { value: 'boxed', name: 'Box' }, { value: 'monogram', name: 'Monogram' }] },
-] as const
 function setNameStyle(key: keyof BrandStyle, v: unknown) {
   const value = key === 'upper' ? v === 'true' : String(v)
   creative.value.brandStyle = { ...creative.value.brandStyle, [key]: value } as BrandStyle

@@ -81,3 +81,31 @@ export function aspectOf(width: number, height: number): 'square' | 'tall' | 'wi
   const r = width / height
   return r >= 1.25 ? 'wide' : r <= 0.7 ? 'tall' : 'square'
 }
+
+/** The business-name style fields, for the studio's selects. */
+export const NAME_FIELDS = [
+  { key: 'font', label: 'Font', options: [{ value: 'headline', name: 'Headline' }, { value: 'body', name: 'Clean sans' }] },
+  { key: 'weight', label: 'Weight', options: [{ value: 'bold', name: 'Bold' }, { value: 'regular', name: 'Regular' }] },
+  { key: 'upper', label: 'Case', options: [{ value: false, name: 'As typed' }, { value: true, name: 'Uppercase' }] },
+  { key: 'spacing', label: 'Spacing', options: [{ value: 'tight', name: 'Tight' }, { value: 'normal', name: 'Normal' }, { value: 'wide', name: 'Wide' }] },
+  { key: 'color', label: 'Colour', options: [{ value: 'ink', name: 'Text' }, { value: 'accent', name: 'Accent' }] },
+  { key: 'frame', label: 'Frame', options: [{ value: 'none', name: 'None' }, { value: 'underline', name: 'Underline' }, { value: 'bar', name: 'Bar' }, { value: 'boxed', name: 'Box' }, { value: 'monogram', name: 'Monogram' }] },
+] as const
+
+export const TYPEFACE_OPTIONS = [
+  { key: 'grotesk', name: 'Grotesque (Bricolage)' },
+  { key: 'heavy', name: 'Heavy sans (Archivo Black)' },
+  { key: 'display', name: 'Display serif (DM Serif)' },
+  { key: 'modern', name: 'Wide geometric (Unbounded)' },
+  { key: 'editorial', name: 'Editorial serif (Fraunces)' },
+  { key: 'friendly', name: 'Rounded (Fredoka)' },
+  { key: 'classic', name: 'Classic serif (Playfair)' },
+  { key: 'condensed', name: 'Condensed (Anton)' },
+] as const
+
+export const HEADLINE_CASES = [
+  { key: 'lower', name: 'lowercase' },
+  { key: 'sentence', name: 'Sentence case' },
+  { key: 'upper', name: 'UPPERCASE' },
+  { key: 'title', name: 'Title Case' },
+] as const
