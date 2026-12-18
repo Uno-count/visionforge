@@ -1,54 +1,12 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import { creativeOutputSchema, generateRequestSchema, parseDesigns } from '#shared/types/creative'
 import type { GenerateResponse } from '#shared/types/creative'
-import type { GenerationStatus, GenerationUsage, ModelPrice, ModelUsage } from '#shared/utils/pricing'
-import { formatUsd, modelUsage, resolvePrice, sumTokens, USAGE_VERSION, WEB_SEARCH_USD } from '#shared/utils/pricing'
+import { applyBrandSystem } from '#shared/utils/brand'
+import type { GenerationStatus, GenerationUsage } from '#shared/utils/pricing'
+import { formatUsd, sumTokens, USAGE_VERSION, WEB_SEARCH_USD } from '#shared/utils/pricing'
 
 /** A web-search turn can pause server-side; resume it at most this many times. */
 const MAX_RESUMES = 3
-
-/**
- * Splits the reply's token usage by the model that produced it. With a server-side
- * fallback, `usage.iterations` holds one entry per model that ran, each billed at its
- * own rates. Without iterations, the top-level usage belongs to `message.model`.
- */
-function usageByModel(message: Anthropic.Beta.BetaMessage, overrides: Record<string, ModelPrice>): ModelUsage[] {
-  const u = message.usage
-  const entries = (u.iterations ?? []).filter(i => i.type === 'message' || i.type === 'fallback_message')
-  if (entries.length) {
-    return entries.map((i) => {
-      const model = ('model' in i && i.model) || message.model
-      return modelUsage(model, {
-        inputTokens: i.input_tokens,
-        outputTokens: i.output_tokens,
-        cacheReadTokens: i.cache_read_input_tokens ?? 0,
-        cacheWriteTokens: i.cache_creation_input_tokens ?? 0,
-      }, resolvePrice(model, overrides), i.type === 'fallback_message')
-    })
-  }
-  return [modelUsage(message.model, {
-    inputTokens: u.input_tokens,
-    outputTokens: u.output_tokens,
-    cacheReadTokens: u.cache_read_input_tokens ?? 0,
-    cacheWriteTokens: u.cache_creation_input_tokens ?? 0,
-  }, resolvePrice(message.model, overrides))]
-}
-
-/** One row per model across all replies (a resumed turn uses the same model several times). */
-function mergeModels(list: ModelUsage[]): ModelUsage[] {
-  const byKey = new Map<string, ModelUsage>()
-  for (const m of list) {
-    const k = `${m.model}|${m.fallback}`
-    const prev = byKey.get(k)
-    if (!prev) { byKey.set(k, { ...m }); continue }
-    prev.inputTokens += m.inputTokens
-    prev.outputTokens += m.outputTokens
-    prev.cacheReadTokens += m.cacheReadTokens
-    prev.cacheWriteTokens += m.cacheWriteTokens
-    prev.costUsd = prev.costUsd === null || m.costUsd === null ? null : prev.costUsd + m.costUsd
-  }
-  return [...byKey.values()]
-}
 
 export default defineEventHandler(async (event): Promise<GenerateResponse> => {
   const t0 = Date.now()
@@ -145,5 +103,7 @@ export default defineEventHandler(async (event): Promise<GenerateResponse> => {
   const designs = parseDesigns(parsed.data.designs)
   if (!designs.length) console.warn('[generate] no valid designs; the preview will use the template layout')
   const altBackgrounds = parsed.data.altBackgrounds.filter(b => b.svg.includes('<svg')).slice(0, 2)
-  return { creative: { ...parsed.data, designs, altBackgrounds }, usage, budget: await currentBudget() }
+  const brand = body.data.brand
+  const creative = { ...parsed.data, designs, altBackgrounds }
+  return { creative: brand ? applyBrandSystem(creative, brand) : creative, usage, budget: await currentBudget() }
 })

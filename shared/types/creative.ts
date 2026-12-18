@@ -25,6 +25,43 @@ export const clientContextSchema = z.object({
 })
 export type ClientContext = z.infer<typeof clientContextSchema>
 
+export const layoutKeys = ['overlay', 'split', 'frame', 'poster'] as const
+export const backdropKeys = ['glow', 'mesh', 'grid', 'stripes', 'dots', 'waves', 'burst'] as const
+export const typefaceKeys = ['modern', 'editorial', 'friendly', 'classic', 'condensed', 'grotesk', 'display', 'heavy'] as const
+export const headlineCaseKeys = ['lower', 'sentence', 'upper', 'title'] as const
+export type HeadlineCase = typeof headlineCaseKeys[number]
+export const ctaStyleKeys = ['pill', 'block', 'outline', 'underline', 'ticket', 'brutal', 'arrow'] as const
+export type TypefaceKey = typeof typefaceKeys[number]
+export type CtaStyle = typeof ctaStyleKeys[number]
+/** How the business name is drawn when there is no logo. */
+export const brandStyleSchema = z.object({
+  font: z.enum(['headline', 'body']).describe('"headline": the headline typeface; "body": the clean sans.'),
+  weight: z.enum(['regular', 'bold']),
+  upper: z.boolean(),
+  spacing: z.enum(['tight', 'normal', 'wide']).describe('Letter spacing; "wide" suits uppercase.'),
+  color: z.enum(['ink', 'accent']),
+  frame: z.enum(['none', 'boxed', 'bar', 'underline', 'monogram']).describe('Optional device around the name. "none" for just the name.'),
+})
+export type BrandStyle = z.infer<typeof brandStyleSchema>
+export const DEFAULT_BRAND_STYLE: BrandStyle = { font: 'body', weight: 'bold', upper: false, spacing: 'normal', color: 'ink', frame: 'none' }
+
+/**
+ * A client's brand system: the concept and content they want, and the fixed visual rules every
+ * post follows, so a client's posts look like one series.
+ */
+export const brandSystemSchema = z.object({
+  concept: z.string().max(1500).default(''),
+  contentWants: z.string().max(1500).default(''),
+  palette: z.object({ bg: hex, alt: hex, ink: hex, accent: hex }),
+  typeface: z.enum(typefaceKeys),
+  headlineCase: z.enum(headlineCaseKeys),
+  ctaStyle: z.enum(ctaStyleKeys),
+  brandStyle: brandStyleSchema,
+  /** "flat": solid colour fields (the default); "illustrated": Claude draws a background per post. */
+  background: z.enum(['flat', 'illustrated']),
+})
+export type BrandSystem = z.infer<typeof brandSystemSchema>
+
 export const generateRequestSchema = z.object({
   context: clientContextSchema,
   /** Reference photos as base64 JPEG/PNG/WebP/GIF, already downscaled on the client. */
@@ -41,32 +78,17 @@ export const generateRequestSchema = z.object({
   trends: z.object({
     webSearch: z.boolean().default(false),
   }).default({ webSearch: false }),
+  /** The client's brand kit, if one is selected: its rules override Claude's own visual choices. */
+  brand: brandSystemSchema.nullable().default(null),
 })
 export type GenerateRequest = z.infer<typeof generateRequestSchema>
 
-export const layoutKeys = ['overlay', 'split', 'frame', 'poster'] as const
-export const backdropKeys = ['glow', 'mesh', 'grid', 'stripes', 'dots', 'waves', 'burst'] as const
-export const typefaceKeys = ['modern', 'editorial', 'friendly', 'classic', 'condensed'] as const
-export const ctaStyleKeys = ['pill', 'block', 'outline', 'underline', 'ticket', 'brutal', 'arrow'] as const
-export type TypefaceKey = typeof typefaceKeys[number]
-export type CtaStyle = typeof ctaStyleKeys[number]
-/** How the business name is drawn when there is no logo. */
-export const brandStyleSchema = z.object({
-  font: z.enum(['headline', 'body']).describe('"headline": the headline typeface; "body": the clean sans.'),
-  weight: z.enum(['regular', 'bold']),
-  upper: z.boolean(),
-  spacing: z.enum(['tight', 'normal', 'wide']).describe('Letter spacing; "wide" suits uppercase.'),
-  color: z.enum(['ink', 'accent']),
-  frame: z.enum(['none', 'boxed', 'bar', 'underline', 'monogram']).describe('Optional device around the name. "none" for just the name.'),
-})
-export type BrandStyle = z.infer<typeof brandStyleSchema>
-export const DEFAULT_BRAND_STYLE: BrandStyle = { font: 'body', weight: 'bold', upper: false, spacing: 'normal', color: 'ink', frame: 'none' }
 /** What the preview shows: one of Claude's designs ("design-0", "design-1"...) or a fallback template. */
 export type TemplateKey = typeof layoutKeys[number]
 export type LayoutKey = TemplateKey | `design-${number}`
 export const aspectKeys = ['square', 'tall', 'wide'] as const
 export type AspectKey = typeof aspectKeys[number]
-export const stickerKinds = ['badge', 'starburst', 'tag', 'ribbon', 'stamp'] as const
+export const stickerKinds = ['pill', 'badge', 'starburst', 'tag', 'ribbon', 'stamp'] as const
 export const swatchKeys = ['accent', 'ink', 'bg'] as const
 
 /** A box in fractions of the canvas: 0,0 is top-left, 1,1 is bottom-right. */
@@ -144,6 +166,10 @@ export const creativeSchema = z.object({
   photoIndex: z.number().int().nullable().describe('Index of the best reference photo, or null if none were given.'),
   rationale: z.string().describe('One sentence on how the context shaped these choices.'),
   trendNotes: z.string().describe('One or two sentences on which current trends or signals you used and how, or an empty string if none were given.'),
+  /** Set from the brand kit after generating (not asked of Claude). */
+  headlineCase: z.enum(headlineCaseKeys).optional(),
+  /** The brand kit asks for flat colour fields: the preview starts on the plain background. */
+  flat: z.boolean().optional(),
 })
 export type Creative = z.infer<typeof creativeSchema>
 
@@ -152,7 +178,7 @@ export type Creative = z.infer<typeof creativeSchema>
  * structured-output grammar too large, so Claude writes them as a JSON string (format in the
  * prompt) and the server validates each one with `compositionSchema`.
  */
-export const creativeOutputSchema = creativeSchema.extend({
+export const creativeOutputSchema = creativeSchema.omit({ headlineCase: true, flat: true }).extend({
   designs: z.string().describe('A JSON array of designs. The exact format is in the prompt.'),
 })
 

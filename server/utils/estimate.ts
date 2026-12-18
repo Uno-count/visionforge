@@ -35,7 +35,7 @@ export function assumedOutputTokens(formats: number) {
 
 /** Median of actual / assumed output tokens over recent successful generations. */
 async function calibration(): Promise<{ factor: number, samples: number }> {
-  const recent = (await recentUsage(CALIBRATION_WINDOW * 2)).filter(u => u.status === 'ok' && Date.parse(u.at) >= CALIBRATION_SINCE).slice(0, CALIBRATION_WINDOW)
+  const recent = (await recentUsage(CALIBRATION_WINDOW * 2)).filter(u => u.status === 'ok' && u.formats > 0 && Date.parse(u.at) >= CALIBRATION_SINCE).slice(0, CALIBRATION_WINDOW)
   const ratios = recent.map(u => u.totals.outputTokens / assumedOutputTokens(u.formats)).filter(r => Number.isFinite(r) && r > 0).sort((a, b) => a - b)
   if (ratios.length < CALIBRATION_MIN_SAMPLES) return { factor: 1, samples: ratios.length }
   const mid = Math.floor(ratios.length / 2)
