@@ -48,7 +48,7 @@ export const useStudio = createGlobalState(() => {
     const d = proposals.value[i]
     if (!d) return
     const prev = brandKit.value
-    brandKit.value = { ...(prev ?? { name: form.value.business.trim() || 'New brand', profile: profileFromForm() }), system: toRawValue(d.system) }
+    brandKit.value = { ...(prev ?? { name: form.value.business.trim() || 'New brand', profile: profileFromForm() }), system: { ...toRawValue(d.system), references: prev?.system.references ?? [] } }
     proposals.value = []
   }
 
@@ -64,7 +64,7 @@ export const useStudio = createGlobalState(() => {
     if (!id) { brandKit.value = null; return }
     const kit = brandKits.value.find(k => k.id === id)
     if (!kit) return
-    brandKit.value = toRawValue({ id: kit.id, name: kit.name, system: kit.system, profile: kit.profile })
+    brandKit.value = toRawValue({ id: kit.id, name: kit.name, system: { ...DEFAULT_BRAND_SYSTEM, ...kit.system }, profile: kit.profile })
     const p = kit.profile
     form.value = { ...form.value, ...Object.fromEntries(PROFILE_KEYS.filter(k => p[k] !== undefined).map(k => [k, toRawValue(p[k])])), brandColors: false }
   }
@@ -111,7 +111,14 @@ export const useStudio = createGlobalState(() => {
       await spend.refresh()
     }
   }
-  if (import.meta.client) loadBrandKits()
+  if (import.meta.client) {
+    loadBrandKits()
+    // Kits saved before newer fields existed get their defaults.
+    watch(brandKit, (k) => {
+      if (k && (k.system.style === undefined || k.system.references === undefined || k.system.designNotes === undefined))
+        brandKit.value = { ...k, system: { ...DEFAULT_BRAND_SYSTEM, ...k.system, style: k.system.style ?? 'editorial', references: k.system.references ?? [], designNotes: k.system.designNotes ?? '' } }
+    }, { immediate: true })
+  }
 
   const heroIndex = ref(0)
   const creative = ref<Creative>(structuredClone(SAMPLE_CREATIVE))

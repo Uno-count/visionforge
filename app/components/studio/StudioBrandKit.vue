@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { PencilIcon, PlusIcon, SaveIcon, SparklesIcon, SwatchBookIcon, Trash2Icon } from '@lucide/vue'
+import { ImagePlusIcon, PencilIcon, PlusIcon, SaveIcon, SparklesIcon, SwatchBookIcon, Trash2Icon } from '@lucide/vue'
 import type { BrandStyle } from '#shared/types/creative'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -33,6 +33,31 @@ function setNameStyle(key: keyof BrandStyle, v: unknown) {
   brandKit.value.system.brandStyle = { ...brandKit.value.system.brandStyle, [key]: value } as BrandStyle
 }
 const select = 'h-9 rounded-full text-[13px]'
+const refInput = ref<HTMLInputElement>()
+/** Adds posters the client likes, downscaled so they stay light. */
+async function addReferences(e: Event) {
+  const el = e.target as HTMLInputElement
+  const kit = brandKit.value
+  if (!kit || !el.files) return
+  for (const file of Array.from(el.files)) {
+    if ((kit.system.references ??= []).length >= 3) break
+    const url = URL.createObjectURL(file)
+    try {
+      const img = new Image()
+      img.src = url
+      await img.decode()
+      const s = Math.min(1, 768 / Math.max(img.naturalWidth, img.naturalHeight))
+      const c = document.createElement('canvas')
+      c.width = Math.max(1, Math.round(img.naturalWidth * s))
+      c.height = Math.max(1, Math.round(img.naturalHeight * s))
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+      kit.system.references.push(c.toDataURL('image/jpeg', 0.85))
+    }
+    catch { /* not an image the browser can read */ }
+    finally { URL.revokeObjectURL(url) }
+  }
+  el.value = ''
+}
 /** A saved kit stays folded away; a new or just-proposed one opens for review. */
 const editing = ref(false)
 const fontName = (k: string) => TYPEFACE_OPTIONS.find(t => t.key === k)?.name ?? k
@@ -79,7 +104,7 @@ const open = computed(() => !!brandKit.value && (!brandKit.value.id || editing.v
           <span class="w-4" :style="{ background: d.system.palette.accent }" />
         </span>
         <span class="text-sm font-medium">{{ d.name }}</span>
-        <span class="text-[12px] text-muted-foreground">{{ fontName(d.system.typeface) }} · {{ d.system.background === 'flat' ? 'flat colour' : 'illustrated' }}</span>
+        <span class="text-[12px] text-muted-foreground">{{ fontName(d.system.typeface) }} · {{ d.system.style === 'vibrant' ? 'vibrant' : d.system.background === 'flat' ? 'flat colour' : 'illustrated' }}</span>
         <span class="line-clamp-3 text-[12px] text-muted-foreground">{{ d.system.concept }}</span>
       </button>
       <p class="text-[12px] text-muted-foreground sm:col-span-3">Pick a direction to use and edit it.</p>
@@ -110,6 +135,28 @@ const open = computed(() => !!brandKit.value && (!brandKit.value.id || editing.v
       </StudioField>
 
       <div class="flex flex-wrap items-end gap-3">
+        <label class="grid gap-1 text-xs text-muted-foreground">Style
+          <NativeSelect v-model="brandKit.system.style" :class="select" class="w-64">
+            <NativeSelectOption value="editorial">Editorial: flat, calm, premium</NativeSelectOption>
+            <NativeSelectOption value="vibrant">Vibrant: gradient, props, bold poster</NativeSelectOption>
+          </NativeSelect>
+        </label>
+      </div>
+      <div>
+        <p class="mb-2 text-[13px] text-muted-foreground">Style references: up to 3 posters with the vibe you want (Claude matches their look, about $0.003 each per post)</p>
+        <div class="flex flex-wrap gap-2">
+          <div v-for="(r, i) in brandKit.system.references ?? []" :key="i" class="relative size-20 overflow-hidden rounded-xl border">
+            <img :src="r" alt="" class="size-full object-cover">
+            <button type="button" class="absolute right-1 top-1 rounded-full bg-black/70 px-1.5 text-xs text-white" :aria-label="`Remove reference ${i + 1}`" @click="brandKit.system.references.splice(i, 1)">×</button>
+          </div>
+          <button v-if="(brandKit.system.references ?? []).length < 3" type="button" class="grid size-20 place-items-center rounded-xl border border-dashed text-muted-foreground hover:border-foreground" aria-label="Add style references" @click="refInput?.click()">
+            <ImagePlusIcon class="size-5" />
+          </button>
+          <input ref="refInput" type="file" accept="image/png,image/jpeg,image/webp,image/avif" multiple class="sr-only" @change="addReferences">
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-end gap-3">
         <label class="grid gap-1 text-xs text-muted-foreground">Headline font
           <NativeSelect v-model="brandKit.system.typeface" :class="select" class="w-56">
             <NativeSelectOption v-for="t in TYPEFACE_OPTIONS" :key="t.key" :value="t.key">{{ t.name }}</NativeSelectOption>
@@ -126,7 +173,7 @@ const open = computed(() => !!brandKit.value && (!brandKit.value.id || editing.v
             <NativeSelectOption v-for="b in CTA_STYLES" :key="b.key" :value="b.key">{{ b.name }}</NativeSelectOption>
           </NativeSelect>
         </label>
-        <label class="grid gap-1 text-xs text-muted-foreground">Background
+        <label v-if="brandKit.system.style !== 'vibrant'" class="grid gap-1 text-xs text-muted-foreground">Background
           <NativeSelect v-model="brandKit.system.background" :class="select" class="w-36">
             <NativeSelectOption value="flat">Flat colour</NativeSelectOption>
             <NativeSelectOption value="illustrated">Illustrated</NativeSelectOption>
