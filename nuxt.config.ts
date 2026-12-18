@@ -11,7 +11,7 @@ export default defineNuxtConfig({
     // Bundle these once at startup. If Vite finds them mid-session it re-bundles and
     // the open tab can end up with two copies of Vue ("currentRenderingInstance" errors).
     optimizeDeps: {
-      include: ['@lucide/vue', '@vueuse/core', 'class-variance-authority', 'clsx', 'reka-ui', 'tailwind-merge', 'vue-sonner'],
+      include: ['@imgly/background-removal', '@lucide/vue', '@vueuse/core', 'class-variance-authority', 'clsx', 'reka-ui', 'tailwind-merge', 'vue-sonner'],
     },
   },
   shadcn: { prefix: '', componentDir: './app/components/ui' },
