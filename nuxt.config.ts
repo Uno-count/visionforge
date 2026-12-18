@@ -27,7 +27,7 @@ export default defineNuxtConfig({
       link: [
         { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
         { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
-        { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Inter+Tight:wght@400;500;600&family=Fraunces:opsz,wght@9..144,700&family=Fredoka:wght@600&family=Playfair+Display:wght@700&family=Anton&display=swap' },
+        { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Inter+Tight:wght@400;500;600;700;800&family=Fraunces:opsz,wght@9..144,700&family=Fredoka:wght@600&family=Playfair+Display:wght@700&family=Anton&family=Bricolage+Grotesque:opsz,wght@12..96,800&family=DM+Serif+Display&family=Archivo+Black&display=swap' },
       ],
     },
   },

@@ -1,4 +1,5 @@
-import type { BrandStyle, Composition, CtaStyle, LayoutKey, TemplateKey, TypefaceKey } from '#shared/types/creative'
+import type { BrandStyle, Composition, CtaStyle, HeadlineCase, LayoutKey, TemplateKey, TypefaceKey } from '#shared/types/creative'
+import { headlineInCase } from '#shared/utils/brand'
 import { aspectOf } from '#shared/utils/sizes'
 
 export interface Palette { bg: string, ink: string, accent: string }
@@ -24,20 +25,29 @@ export interface RenderInput {
   fallbackLayout?: TemplateKey
   /** The client's logo, already loaded. Replaces the brand mark. */
   logo?: HTMLImageElement | null
+  /** The brand kit's headline case; overrides each design's own. */
+  headlineCase?: HeadlineCase
 }
 
 type Ctx = CanvasRenderingContext2D
 /** Headline typefaces Claude chooses from (all loaded from Google Fonts in nuxt.config). */
-export const TYPEFACES: Record<TypefaceKey, { family: string, weight: number }> = {
-  modern: { family: 'Unbounded', weight: 700 },
-  editorial: { family: 'Fraunces', weight: 700 },
-  friendly: { family: 'Fredoka', weight: 600 },
-  classic: { family: 'Playfair Display', weight: 700 },
-  condensed: { family: 'Anton', weight: 400 },
+export const TYPEFACES: Record<TypefaceKey, { family: string, weight: number, leading: number, track: number }> = {
+  modern: { family: 'Unbounded', weight: 700, leading: 1.04, track: -0.02 },
+  editorial: { family: 'Fraunces', weight: 700, leading: 1.0, track: -0.02 },
+  friendly: { family: 'Fredoka', weight: 600, leading: 1.0, track: -0.01 },
+  classic: { family: 'Playfair Display', weight: 700, leading: 1.04, track: -0.01 },
+  condensed: { family: 'Anton', weight: 400, leading: 1.02, track: 0 },
+  grotesk: { family: 'Bricolage Grotesque', weight: 800, leading: 0.94, track: -0.035 },
+  display: { family: 'DM Serif Display', weight: 400, leading: 0.98, track: -0.02 },
+  heavy: { family: 'Archivo Black', weight: 400, leading: 0.98, track: -0.03 },
 }
 // Set per render from the creative's typeface.
 let HEAD = `"${TYPEFACES.modern.family}"`
 let HEAD_W = TYPEFACES.modern.weight
+let HEAD_LH = TYPEFACES.modern.leading
+let HEAD_TR = TYPEFACES.modern.track
+let HEAD_CASE: HeadlineCase | undefined
+const setTracking = (ctx: Ctx, px: number) => { if ('letterSpacing' in ctx) (ctx as Ctx & { letterSpacing: string }).letterSpacing = `${px}px` }
 const BODY = '"Inter Tight"'
 
 export const isHex = (c: unknown): c is string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)
@@ -348,7 +358,7 @@ export function loadSvgImage(svg: string): Promise<HTMLImageElement | null> {
 interface BlockOpts { headSize?: number, maxLines?: number, subSize?: number, subLines?: number }
 function textBlock(ctx: Ctx, t: { headline?: string, subline?: string, cta?: string }, w: number, S: number, ink: string, accent: string, o: BlockOpts = {}) {
   const head = t.headline ? fit(ctx, t.headline, w, o.maxLines ?? 3, (o.headSize ?? 96) * S, 30 * S) : { size: 0, lines: [] as string[] }
-  const hl = head.size * 1.06
+  const hl = head.size * HEAD_LH
   const ss = (o.subSize ?? 32) * S
   ctx.font = `400 ${ss}px ${BODY}`
   const sub = t.subline ? wrap(ctx, t.subline, Math.min(w, 900 * S)).slice(0, o.subLines ?? 3) : []
@@ -715,6 +725,23 @@ function sticker(ctx: Ctx, st: Composition['stickers'][number], W: number, H: nu
   let tw = size * 0.68
   let th = size * 0.5
   switch (st.kind) {
+    case 'pill': {
+      // A small rounded tag sized to its text, like a label on packaging.
+      const text = st.text.trim()
+      const fs = clamp(st.size, 0.1, 0.3) * Math.min(W, H) * 0.16
+      ctx.font = `600 ${fs}px ${BODY}`
+      const w = Math.min(W * 0.6, ctx.measureText(text).width + fs * 1.6)
+      const h = fs * 2.1
+      ctx.beginPath()
+      ctx.roundRect(-w / 2, -h / 2, w, h, h / 2)
+      ctx.fill()
+      ctx.fillStyle = on
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(text, 0, fs * 0.05, w - fs)
+      ctx.restore()
+      return
+    }
     case 'starburst': {
       const n = 14
       ctx.beginPath()
@@ -826,16 +853,19 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
   // No photo: the shape is filled with the illustration instead, like a window onto it.
   const fill = photo ?? (input.illustration ? input.illustration : null)
   if (comp.photo && fill) {
-    const r = px(comp.photo)
+    // The photo may bleed off the edges, like a product shot cropped by the frame.
+    const r = panelPx(comp.photo)
     photoRect = r
     ctx.save()
     ctx.translate(r.x + r.w / 2, r.y + r.h / 2)
     ctx.rotate(clamp(comp.photo.rotate, -15, 15) * Math.PI / 180)
     const x = -r.w / 2
     const y = -r.h / 2
-    ctx.shadowColor = 'rgba(0,0,0,.35)'
-    ctx.shadowBlur = 30 * S
-    ctx.shadowOffsetY = 12 * S
+    // Flat look: only a tilted or polaroid photo gets a soft shadow.
+    const lifted = comp.photo.shape === 'polaroid' || Math.abs(comp.photo.rotate) > 1
+    ctx.shadowColor = lifted ? 'rgba(0,0,0,.22)' : 'transparent'
+    ctx.shadowBlur = 24 * S
+    ctx.shadowOffsetY = 8 * S
     ctx.beginPath()
     switch (comp.photo.shape) {
       case 'circle': { const d = Math.min(r.w, r.h); ctx.arc(0, 0, d / 2, 0, Math.PI * 2); break }
@@ -907,8 +937,23 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
     hr.h = Math.max(60 * S, hr.h - (ny - hr.y))
     hr.y = ny
   }
-  const headText = comp.headline.upper ? input.headline.toUpperCase() : input.headline
-  const head = fitInBox(ctx, headText, hr.w, hr.h, sz => `${HEAD_W} ${sz}px ${HEAD}`, 1.06, short * 0.2, 26 * S)
+  /** Text beside the photo stays beside it, instead of running onto it with a backing. */
+  const besidePhoto = (r: Rect) => {
+    if (!photoRect || !overlaps(r, photoRect) || panels.some(p => p.opacity > 0.6 && inside(r.x + r.w / 2, r.y + r.h / 2, p.r))) return
+    const gapX = 0.03 * W
+    if (r.x < photoRect.x && photoRect.x - gapX - r.x >= r.w * 0.45) r.w = photoRect.x - gapX - r.x
+    else if (r.x + r.w > photoRect.x + photoRect.w && r.x + r.w - (photoRect.x + photoRect.w + gapX) >= r.w * 0.45) {
+      const right = r.x + r.w
+      r.x = photoRect.x + photoRect.w + gapX
+      r.w = right - r.x
+    }
+  }
+  besidePhoto(hr)
+  const headText = headlineInCase(input.headline, HEAD_CASE, comp.headline.upper)
+  // Tight leading and slightly negative tracking, scaled to the size being tried.
+  const headFont = (sz: number) => { setTracking(ctx, HEAD_TR * sz); return `${HEAD_W} ${sz}px ${HEAD}` }
+  const head = fitInBox(ctx, headText, hr.w, hr.h, headFont, HEAD_LH, short * 0.22, 26 * S)
+  setTracking(ctx, 0)
   const headUsed: Rect = { x: hr.x, y: hr.y, w: hr.w, h: head.h }
   const gap = 26 * S
 
@@ -917,6 +962,7 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
   let sub: ReturnType<typeof fitInBox> | null = null
   if (comp.subline && input.subline.trim()) {
     const r = px(comp.subline)
+    besidePhoto(r)
     if (overlaps(r, { ...headUsed, h: headUsed.h + gap })) {
       const ny = headUsed.y + headUsed.h + gap
       r.h = Math.max(40 * S, r.h - (ny - r.y))
@@ -944,9 +990,10 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
   backing(headUsed)
   const headInk = inkOn(behind(hr.x + hr.w / 2, hr.y + head.h / 2).color)
   ctx.textBaseline = 'top'
-  ctx.font = `${HEAD_W} ${head.size}px ${HEAD}`
+  ctx.font = headFont(head.size)
   ctx.fillStyle = headInk
-  head.lines.forEach((l, i) => ctx.fillText(l, alignX(hr, ctx.measureText(l).width, comp.headline.align), hr.y + i * head.size * 1.06))
+  head.lines.forEach((l, i) => ctx.fillText(l, alignX(hr, ctx.measureText(l).width, comp.headline.align), hr.y + i * head.size * HEAD_LH))
+  setTracking(ctx, 0)
 
   if (sub && subRect && comp.subline) {
     backing(subRect)
@@ -980,6 +1027,9 @@ export function renderCreative(canvas: HTMLCanvasElement, width: number, height:
   const face = TYPEFACES[input.typeface ?? 'modern'] ?? TYPEFACES.modern
   HEAD = `"${face.family}"`
   HEAD_W = face.weight
+  HEAD_LH = face.leading
+  HEAD_TR = face.track
+  HEAD_CASE = input.headlineCase
   CTA = input.ctaStyle ?? 'pill'
   if (input.brandStyle) BRAND = input.brandStyle
   else BRAND = { font: 'body', weight: 'bold', upper: false, spacing: 'normal', color: 'ink', frame: 'none' }
