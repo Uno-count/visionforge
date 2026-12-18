@@ -1031,6 +1031,8 @@ export function renderCreative(canvas: HTMLCanvasElement, width: number, height:
   HEAD_TR = face.track
   HEAD_CASE = input.headlineCase
   CTA = input.ctaStyle ?? 'pill'
+  // No button: the call to action lives in the caption.
+  if (CTA === 'none') input = { ...input, cta: '' }
   if (input.brandStyle) BRAND = input.brandStyle
   else BRAND = { font: 'body', weight: 'bold', upper: false, spacing: 'normal', color: 'ink', frame: 'none' }
   LOGO = input.logo && input.logo.complete && input.logo.naturalWidth ? input.logo : null

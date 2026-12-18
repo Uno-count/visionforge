@@ -30,7 +30,7 @@ export const backdropKeys = ['glow', 'mesh', 'grid', 'stripes', 'dots', 'waves',
 export const typefaceKeys = ['modern', 'editorial', 'friendly', 'classic', 'condensed', 'grotesk', 'display', 'heavy'] as const
 export const headlineCaseKeys = ['lower', 'sentence', 'upper', 'title'] as const
 export type HeadlineCase = typeof headlineCaseKeys[number]
-export const ctaStyleKeys = ['pill', 'block', 'outline', 'underline', 'ticket', 'brutal', 'arrow'] as const
+export const ctaStyleKeys = ['none', 'pill', 'block', 'outline', 'underline', 'ticket', 'brutal', 'arrow'] as const
 export type TypefaceKey = typeof typefaceKeys[number]
 export type CtaStyle = typeof ctaStyleKeys[number]
 /** How the business name is drawn when there is no logo. */
@@ -55,7 +55,8 @@ export const brandSystemSchema = z.object({
   palette: z.object({ bg: hex, alt: hex, ink: hex, accent: hex }),
   typeface: z.enum(typefaceKeys),
   headlineCase: z.enum(headlineCaseKeys),
-  ctaStyle: z.enum(ctaStyleKeys),
+  /** "auto": Claude decides per post, including no button at all. */
+  ctaStyle: z.enum([...ctaStyleKeys, 'auto']),
   brandStyle: brandStyleSchema,
   /** "flat": solid colour fields (the default); "illustrated": Claude draws a background per post. */
   background: z.enum(['flat', 'illustrated']),
@@ -163,7 +164,7 @@ export const creativeSchema = z.object({
   backgroundName: z.string().describe('2 or 3 words naming that illustration.'),
   altBackgrounds: z.array(backgroundSchema).describe('Two more backgrounds with a different idea each. Rules are in the prompt.'),
   typeface: z.enum(typefaceKeys).describe('Headline typeface that fits the brand voice.'),
-  ctaStyle: z.enum(ctaStyleKeys).describe('Button style that fits the brand and offer. Options are in the prompt.'),
+  ctaStyle: z.enum(ctaStyleKeys).describe('"none" for no button on the image, or a button style. Rules are in the prompt.'),
   brandStyle: brandStyleSchema.describe('How the business name is designed when there is no logo. Rules are in the prompt.'),
   photoIndex: z.number().int().nullable().describe('Index of the best reference photo, or null if none were given.'),
   rationale: z.string().describe('One sentence on how the context shaped these choices.'),

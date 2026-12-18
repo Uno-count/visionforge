@@ -66,6 +66,7 @@ export type BackdropKey = (typeof BACKDROPS)[number]['key']
 
 /** Button styles Claude picks from (see the prompt for when each fits). */
 export const CTA_STYLES = [
+  { key: 'none', name: 'No button' },
   { key: 'pill', name: 'Pill' },
   { key: 'block', name: 'Block' },
   { key: 'outline', name: 'Outline' },

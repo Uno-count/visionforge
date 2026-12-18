@@ -121,7 +121,8 @@ const open = computed(() => !!brandKit.value && (!brandKit.value.id || editing.v
           </NativeSelect>
         </label>
         <label class="grid gap-1 text-xs text-muted-foreground">Button
-          <NativeSelect v-model="brandKit.system.ctaStyle" :class="select" class="w-32">
+          <NativeSelect v-model="brandKit.system.ctaStyle" :class="select" class="w-40">
+            <NativeSelectOption value="auto">Let Claude decide</NativeSelectOption>
             <NativeSelectOption v-for="b in CTA_STYLES" :key="b.key" :value="b.key">{{ b.name }}</NativeSelectOption>
           </NativeSelect>
         </label>

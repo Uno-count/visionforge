@@ -30,7 +30,7 @@ export function applyBrandSystem(c: Creative, b: BrandSystem): Creative {
     ...c,
     palette: { bg, ink, accent },
     typeface: b.typeface,
-    ctaStyle: b.ctaStyle,
+    ctaStyle: b.ctaStyle === 'auto' ? c.ctaStyle : b.ctaStyle,
     brandStyle: { ...b.brandStyle },
     headlineCase: b.headlineCase,
     flat: b.background === 'flat',
