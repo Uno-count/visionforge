@@ -208,7 +208,12 @@ export const useStudio = createGlobalState(() => {
       const url = URL.createObjectURL(file)
       const img = new Image()
       img.src = url
-      next.push({ id: crypto.randomUUID(), name: file.name, url, img })
+      const id = crypto.randomUUID()
+      next.push({ id, name: file.name, url, img })
+      // A product on a plain background is cut out straight away (no model needed); the scissors undo it.
+      img.decode().then(() => plainBackgroundCutout(img)).then((cutout) => {
+        if (cutout) patchPhoto(id, { cutout, cutoutOn: true })
+      }).catch(() => undefined)
     }
     photos.value = next
   }

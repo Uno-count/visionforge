@@ -55,3 +55,80 @@ async function trimTransparent(img: HTMLImageElement): Promise<HTMLImageElement>
   out.getContext('2d')!.drawImage(c, x0, y0, out.width, out.height, 0, 0, out.width, out.height)
   return loadImage(out.toDataURL('image/png'))
 }
+
+/**
+ * Studio packshots (a product on plain white or one flat colour) don't need the model: the
+ * background is flood-filled away from the edges. Returns null when the background isn't plain.
+ */
+export async function plainBackgroundCutout(img: HTMLImageElement): Promise<HTMLImageElement | null> {
+  if (!img.naturalWidth) return null
+  const s = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight))
+  const W = Math.max(1, Math.round(img.naturalWidth * s))
+  const H = Math.max(1, Math.round(img.naturalHeight * s))
+  const c = document.createElement('canvas')
+  c.width = W
+  c.height = H
+  const ctx = c.getContext('2d', { willReadFrequently: true })!
+  ctx.drawImage(img, 0, 0, W, H)
+  const im = ctx.getImageData(0, 0, W, H)
+  const d = im.data
+
+  // The background colour: the median of the border pixels, which must nearly all match it.
+  const border: number[] = []
+  for (let x = 0; x < W; x++) border.push(x, (H - 1) * W + x)
+  for (let y = 0; y < H; y++) border.push(y * W, y * W + W - 1)
+  const ch = (k: number) => border.map(i => d[i * 4 + k]!).sort((a, b) => a - b)[border.length >> 1]!
+  const bg = [ch(0), ch(1), ch(2)]
+  const dist = (i: number) => Math.hypot(d[i * 4]! - bg[0]!, d[i * 4 + 1]! - bg[1]!, d[i * 4 + 2]! - bg[2]!)
+  if (border.some(i => d[i * 4 + 3]! < 250)) return null // already transparent: leave it
+  const TOL = 34
+  const match = border.filter(i => dist(i) < TOL).length / border.length
+  if (match < 0.9) return null
+
+  // Flood fill from the edges through pixels close to the background colour.
+  const seen = new Uint8Array(W * H)
+  const stack: number[] = []
+  for (const i of border) if (!seen[i] && dist(i) < TOL) { seen[i] = 1; stack.push(i) }
+  let removed = 0
+  while (stack.length) {
+    const i = stack.pop()!
+    d[i * 4 + 3] = 0
+    removed++
+    const x = i % W
+    const y = (i / W) | 0
+    for (const n of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1]) {
+      if (n >= 0 && !seen[n] && dist(n) < TOL) { seen[n] = 1; stack.push(n) }
+    }
+  }
+  // Enclosed background (inside a handle or between parts): sizeable, very close regions go too.
+  const STRICT = TOL * 0.6
+  const minArea = W * H * 0.0015
+  const done = new Uint8Array(W * H)
+  for (let start = 0; start < W * H; start++) {
+    if (seen[start] || done[start] || dist(start) >= STRICT) continue
+    const region: number[] = [start]
+    done[start] = 1
+    for (let k = 0; k < region.length; k++) {
+      const i = region[k]!
+      const x = i % W
+      const y = (i / W) | 0
+      for (const n of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1]) {
+        if (n >= 0 && !seen[n] && !done[n] && dist(n) < STRICT) { done[n] = 1; region.push(n) }
+      }
+    }
+    if (region.length >= minArea) for (const i of region) { seen[i] = 1; d[i * 4 + 3] = 0; removed++ }
+  }
+  // Too little or too much removed: not a packshot.
+  const share = removed / (W * H)
+  if (share < 0.15 || share > 0.95) return null
+  // Soften the edge: pixels next to the background fade by how close they are to it.
+  for (let i = 0; i < W * H; i++) {
+    if (seen[i]) continue
+    const x = i % W
+    const y = (i / W) | 0
+    const edge = (x > 0 && seen[i - 1]) || (x < W - 1 && seen[i + 1]) || (y > 0 && seen[i - W]) || (y < H - 1 && seen[i + W])
+    if (edge) d[i * 4 + 3] = Math.round(255 * Math.min(1, Math.max(0.35, dist(i) / (TOL * 2.5))))
+  }
+  ctx.putImageData(im, 0, 0)
+  return trimTransparent(await loadImage(c.toDataURL('image/png')))
+}

@@ -857,12 +857,14 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
   if (comp.photo && photo && input.photoCutout) {
     // A cutout stands free: fitted whole inside its box, on the box's bottom edge, with a soft contact shadow.
     const box = panelPx(comp.photo)
-    const k = Math.min(box.w / photo.naturalWidth, box.h / photo.naturalHeight)
+    // A box that runs off the bottom edge makes the product fill its width and bleed off the bottom, poster style.
+    const bleeds = comp.photo.y + comp.photo.h >= 0.97
+    const k = bleeds ? Math.max(box.w / photo.naturalWidth, Math.min(box.w / photo.naturalWidth, box.h / photo.naturalHeight) * 1.0) : Math.min(box.w / photo.naturalWidth, box.h / photo.naturalHeight)
     const w = photo.naturalWidth * k
     const h = photo.naturalHeight * k
     const x = box.x + (box.w - w) / 2
-    const y = box.y + box.h - h
-    photoRect = { x, y, w, h }
+    const y = bleeds ? box.y : box.y + box.h - h
+    photoRect = { x, y, w, h: Math.min(h, H - y) }
     ctx.save()
     ctx.translate(x + w / 2, y + h / 2)
     ctx.rotate(clamp(comp.photo.rotate, -15, 15) * Math.PI / 180)
