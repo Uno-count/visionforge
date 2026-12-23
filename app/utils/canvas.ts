@@ -182,6 +182,23 @@ function outlinedOf(img: Img, w: number, h: number, pad: number): HTMLCanvasElem
   return c
 }
 
+const boundsCache = new WeakMap<object, { x: number, y: number, w: number, h: number }>()
+/** The box around a canvas's visible (non-transparent) pixels. */
+function alphaBounds(c: HTMLCanvasElement) {
+  const hit = boundsCache.get(c)
+  if (hit) return hit
+  const { data, width, height } = c.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, c.width, c.height)
+  let x0 = width; let y0 = height; let x1 = -1; let y1 = -1
+  for (let y = 0; y < height; y += 2) {
+    for (let x = 0; x < width; x += 2) {
+      if (data[(y * width + x) * 4 + 3]! > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+    }
+  }
+  const b = x1 < 0 ? { x: 0, y: 0, w: width, h: height } : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }
+  boundsCache.set(c, b)
+  return b
+}
+
 const sliceCache = new WeakMap<object, Map<string, { top: HTMLCanvasElement, bottom: HTMLCanvasElement }>>()
 /** A cutout scaled to w x h and cut in two at row cut. */
 function slicedOf(img: Img, w: number, h: number, cut: number) {
@@ -841,7 +858,7 @@ function sticker(ctx: Ctx, st: Composition['stickers'][number], W: number, H: nu
   const on = textOn(fill)
   ctx.save()
   ctx.translate(cx, cy)
-  ctx.rotate(clamp(st.rotate, -25, 25) * Math.PI / 180)
+  ctx.rotate(clamp(st.rotate, st.kind === 'arrow' ? -180 : -25, st.kind === 'arrow' ? 180 : 25) * Math.PI / 180)
   ctx.fillStyle = fill
   ctx.strokeStyle = fill
   let tw = size * 0.68
@@ -1106,10 +1123,10 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
     ctx.globalAlpha = 1
   }
 
-  // A thin rule that would run through the headline is left out (a rule belongs beside or under text, not across it).
-  const headBox = px(comp.headline)
-  const inner = { x: headBox.x + headBox.w * 0.1, y: headBox.y + headBox.h * 0.2, w: headBox.w * 0.8, h: headBox.h * 0.6 }
-  const panels = comp.panels.slice(0, 3).filter(p => !((p.w < 0.012 || p.h < 0.012) && !p.points && overlaps(panelPx(p), inner))).map((p) => {
+  // Thin rules are decorations: they are placed with the other details once the text is laid out.
+  const isRule = (p: Composition['panels'][number]) => (p.w < 0.012 || p.h < 0.012) && !p.points
+  const rules = comp.panels.slice(0, 3).filter(isRule)
+  const panels = comp.panels.slice(0, 3).filter(p => !isRule(p)).map((p) => {
     // A panel with points is a polygon (diagonal colour blocks); its points may run off the canvas.
     const pts = p.points && p.points.length >= 6 ? p.points.slice(0, p.points.length - (p.points.length % 2)) : null
     let path: Path2D | null = null
@@ -1135,6 +1152,8 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
   let photoRect: Rect | null = null
   /** Every photo's drawn area, so text over any of them gets a backing. */
   const photoRects: Rect[] = []
+  /** The opening in a sliced subject, where the answer line goes. */
+  let sliceGap: Rect | null = null
   // No photo: the shape is filled with the illustration instead, like a window onto it.
   const fill = photo ?? (input.illustration ? input.illustration : null)
 
@@ -1177,27 +1196,35 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
     // at is where the cut lands on the canvas (0 to 1 of its height): the gap opens just above it.
     const at = clamp((clamp(sl.at, 0, 1) * H - y) / h, 0.08, 0.85)
     const gap = clamp(sl.gap, 0, 0.4) * H
-    const tilt = clamp(sl.tilt ?? -4, -15, 15) * Math.PI / 180
+    // A small tilt at most, pivoting on the cut, so the two cut edges still read as one line.
+    const tilt = clamp(sl.tilt ?? 0, -4, 4) * Math.PI / 180
     const [pw, ph, cut] = [Math.max(1, Math.round(w)), Math.max(1, Math.round(h)), Math.max(1, Math.round(h * at))]
     const parts = slicedOf(img, pw, ph, cut)
     const pad = spec.outline ? Math.max(4, Math.round(Math.min(w, h) * 0.02)) : 0
-    const put = (part: HTMLCanvasElement, cx: number, top: number, rot: number) => {
-      ctx.save()
-      ctx.translate(cx, top + part.height / 2)
-      ctx.rotate(rot)
-      ctx.shadowColor = 'rgba(0,0,0,.22)'
-      ctx.shadowBlur = 30 * S
-      ctx.shadowOffsetY = 12 * S
-      if (pad) ctx.drawImage(outlinedOf(part, part.width, part.height, pad), -part.width / 2 - pad, -part.height / 2 - pad, part.width + pad * 2, part.height + pad * 2)
-      else ctx.drawImage(part, -part.width / 2, -part.height / 2)
-      ctx.restore()
+    const piece = (part: HTMLCanvasElement, dy: number) => {
+      if (pad) ctx.drawImage(outlinedOf(part, part.width, part.height, pad), -part.width / 2 - pad, dy - pad, part.width + pad * 2, part.height + pad * 2)
+      else ctx.drawImage(part, -part.width / 2, dy)
     }
-    const rot = clamp(spec.rotate, -20, 20) * Math.PI / 180
-    put(parts.bottom, x + w / 2, y + cut, rot)
-    put(parts.top, x + w / 2 + gap * 0.15, y - gap, rot + tilt)
-    // Both parts count as photo for text backing; the gap between them stays free for text.
-    photoRects.push({ x, y: y - gap, w, h: cut })
-    return { x, y: y + cut, w, h: Math.min(h - cut, H - y - cut) }
+    const cx = x + w / 2
+    const cy = y + cut
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.rotate(clamp(spec.rotate, -20, 20) * Math.PI / 180)
+    ctx.shadowColor = 'rgba(0,0,0,.22)'
+    ctx.shadowBlur = 30 * S
+    ctx.shadowOffsetY = 12 * S
+    piece(parts.bottom, 0)
+    ctx.translate(0, -gap)
+    ctx.rotate(tilt)
+    piece(parts.top, -parts.top.height)
+    ctx.restore()
+    // The visible shapes (not the boxes) count as photo; the gap between them is kept for the answer line.
+    const tb = alphaBounds(parts.top)
+    const bb = alphaBounds(parts.bottom)
+    const topRect = { x: x + tb.x - pad, y: cy - gap - cut + tb.y - pad, w: tb.w + pad * 2, h: tb.h + pad * 2 }
+    photoRects.push(topRect)
+    sliceGap = { x: topRect.x, y: cy - gap, w: topRect.w, h: gap }
+    return { x: x + bb.x - pad, y: cy + bb.y - pad, w: bb.w + pad * 2, h: Math.min(bb.h + pad * 2, H - cy) }
   }
 
   /** A framed photo: cropped to its shape; a zoomed crop when crop is given. */
@@ -1333,10 +1360,21 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
   const subFont = (sz: number) => (answer ? `400 ${sz}px 'DM Serif Display', Georgia, serif` : `400 ${sz}px ${BODY}`)
   let subRect: Rect | null = null
   let sub: ReturnType<typeof fitInBox> | null = null
+  let subAlign = comp.subline?.align ?? 'left'
   if (comp.subline && input.subline.trim()) {
     const r = px(comp.subline)
-    besidePhoto(r)
-    if (overlaps(r, { ...headUsed, h: headUsed.h + gap })) {
+    if (sliceGap) {
+      // The answer line sits inside the slice's opening, centred under the lifted part.
+      const g: Rect = sliceGap
+      const w = Math.min(W * (1 - 2 * m), Math.max(r.w, g.w * 1.25))
+      r.x = clamp(g.x + g.w / 2 - w / 2, m * W, W - m * W - w)
+      r.w = w
+      r.y = g.y + g.h * 0.1
+      r.h = g.h * 0.8
+      subAlign = 'center'
+    }
+    else besidePhoto(r)
+    if (!sliceGap && overlaps(r, { ...headUsed, h: headUsed.h + gap })) {
       const ny = headUsed.y + headUsed.h + gap
       r.h = Math.max(40 * S, r.h - (ny - r.y))
       r.y = ny
@@ -1366,21 +1404,70 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
   setTracking(ctx, 0)
   if (sub && subRect && comp.subline) {
     ctx.font = subFont(sub.size)
-    sub.lines.forEach((l, i) => { const lw = ctx.measureText(l).width; textRects.push({ x: alignX(subRect!, lw, comp.subline!.align), y: subRect!.y + i * sub!.size * 1.35, w: lw, h: sub!.size }) })
+    sub.lines.forEach((l, i) => { const lw = ctx.measureText(l).width; textRects.push({ x: alignX(subRect!, lw, subAlign), y: subRect!.y + i * sub!.size * 1.35, w: lw, h: sub!.size }) })
   }
-  const pad = 10 * S
-  const clear = (r: Rect) => !textRects.some(t => overlaps(r, { x: t.x - pad, y: t.y - pad, w: t.w + 2 * pad, h: t.h + 2 * pad }))
+  // Placement pass: every front detail (rules, accents, stickers) is measured, grouped with the details
+  // it touches, and a whole group is left out if any part would cross text. Arrows must point at something.
+  type Deco = { r: Rect, draw: () => void, arrowHead?: { x: number, y: number }, label?: boolean }
+  const grow = (r: Rect, d: number): Rect => ({ x: r.x - d, y: r.y - d, w: r.w + 2 * d, h: r.h + 2 * d })
+  const decos: Deco[] = []
+  for (const p of rules) {
+    const r = panelPx(p)
+    decos.push({ r, draw: () => { ctx.globalAlpha = clamp(p.opacity, 0.1, 1); ctx.fillStyle = pal[p.color] ?? pal.accent; ctx.fillRect(r.x, r.y, r.w, r.h); ctx.globalAlpha = 1 } })
+  }
   for (const a of (comp.accents ?? []).slice(0, 8)) {
     if (a.layer === 'behind') continue
+    if (a.kind === 'crop-marks') { accent(ctx, a, W, H, short, pal); continue }
     const sz = clamp(a.size, 0.01, 0.3) * short
-    if (a.kind === 'crop-marks' || clear({ x: a.x * W - sz / 2, y: a.y * H - sz / 2, w: sz, h: sz })) accent(ctx, a, W, H, short, pal)
+    decos.push({ r: { x: a.x * W - sz / 2, y: a.y * H - sz / 2, w: sz, h: sz }, draw: () => accent(ctx, a, W, H, short, pal) })
   }
   for (const st of comp.stickers.slice(0, 4)) {
     if (!st.text.trim() && st.kind !== 'arrow') continue
     const sw = clamp(st.size, 0.1, 0.42) * W
     const c = stickerCentre(st, W, H)
-    if (clear({ x: c.x - sw / 2, y: c.y - sw * 0.25, w: sw, h: sw * 0.5 })) sticker(ctx, st, W, H, S, pal)
+    if (st.kind === 'arrow') {
+      const ang = clamp(st.rotate, -180, 180) * Math.PI / 180
+      const hx = sw / 2
+      const hy = -sw * 0.05
+      const head = { x: c.x + hx * Math.cos(ang) - hy * Math.sin(ang), y: c.y + hx * Math.sin(ang) + hy * Math.cos(ang) }
+      const tail = { x: 2 * c.x - head.x, y: 2 * c.y - head.y }
+      const e = sw * 0.1
+      const r = { x: Math.min(head.x, tail.x) - e, y: Math.min(head.y, tail.y) - e, w: Math.abs(head.x - tail.x) + 2 * e, h: Math.abs(head.y - tail.y) + 2 * e }
+      decos.push({ r, draw: () => sticker(ctx, st, W, H, S, pal), arrowHead: head })
+    }
+    else {
+      // A label carries content, so it is nudged clear of the text before it would be dropped.
+      const box = (x: number, y: number): Rect => ({ x: x - sw / 2, y: y - sw * 0.22, w: sw, h: sw * 0.44 })
+      let at = c
+      if (textRects.some(t => overlaps(box(c.x, c.y), grow(t, 14 * S)))) {
+        for (const d of [0.04, 0.08, 0.12, 0.16]) {
+          const k = d * short
+          const spot = [{ x: c.x, y: c.y - k }, { x: c.x, y: c.y + k }, { x: c.x + k, y: c.y }, { x: c.x - k, y: c.y }]
+            .find(q => q.x - sw / 2 > 0.03 * W && q.x + sw / 2 < 0.97 * W && q.y - sw * 0.22 > 0.03 * H && q.y + sw * 0.22 < 0.97 * H && !textRects.some(t => overlaps(box(q.x, q.y), grow(t, 14 * S))))
+          if (spot) { at = spot; break }
+        }
+      }
+      const moved = { ...st, x: at.x / W, y: at.y / H }
+      decos.push({ r: box(at.x, at.y), draw: () => sticker(ctx, moved, W, H, S, pal), label: true })
+    }
   }
+  // Group details that touch each other (a tick cluster, a rule with its end dots).
+  const group = decos.map((_, i) => i)
+  const find = (i: number): number => (group[i] === i ? i : (group[i] = find(group[i]!)))
+  const near = 0.025 * short
+  // Labels (pills, badges) stand alone: they are judged on their own.
+  for (let i = 0; i < decos.length; i++) for (let j = i + 1; j < decos.length; j++) if (!decos[i]!.label && !decos[j]!.label && overlaps(grow(decos[i]!.r, near), decos[j]!.r)) group[find(i)] = find(j)
+  const textPad = 14 * S
+  const hitsText = (r: Rect) => textRects.some(t => overlaps(r, grow(t, textPad)))
+  /** Distance from a point to a box (0 inside). */
+  const dist = (pt: { x: number, y: number }, r: Rect) => Math.hypot(Math.max(r.x - pt.x, 0, pt.x - r.x - r.w), Math.max(r.y - pt.y, 0, pt.y - r.y - r.h))
+  const targets = [...photoRects, ...textRects, ...decos.filter(d => !d.arrowHead).map(d => d.r)]
+  const bad = new Set<number>()
+  decos.forEach((d, i) => {
+    if (hitsText(d.r)) bad.add(find(i))
+    if (d.arrowHead && !targets.some(t => dist(d.arrowHead!, t) < 0.06 * short)) bad.add(find(i))
+  })
+  decos.forEach((d, i) => { if (!bad.has(find(i))) d.draw() })
 
   // Draw the text.
   backing(headUsed)
@@ -1396,7 +1483,7 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
     ctx.font = subFont(sub.size)
     ctx.fillStyle = inkOn(behind(subRect.x + subRect.w / 2, subRect.y + subRect.h / 2).color)
     ctx.globalAlpha = answer ? 1 : 0.9
-    sub.lines.forEach((l, i) => ctx.fillText(l, alignX(subRect!, ctx.measureText(l).width, comp.subline!.align), subRect!.y + i * sub!.size * 1.35))
+    sub.lines.forEach((l, i) => ctx.fillText(l, alignX(subRect!, ctx.measureText(l).width, subAlign), subRect!.y + i * sub!.size * 1.35))
     ctx.globalAlpha = 1
   }
 
