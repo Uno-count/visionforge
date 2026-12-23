@@ -67,7 +67,7 @@ function pick(key: string) {
 
 <template>
   <div>
-    <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+    <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
       <button
         v-for="item in INSPIRATIONS" :key="item.key" type="button"
         class="group relative grid gap-1.5 rounded-[14px] border-2 p-1.5 text-left transition"

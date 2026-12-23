@@ -13,6 +13,10 @@ export const INSPIRATION_SAMPLES: Record<string, Sample> = {
     headline: 'Cold brew, slow made', subline: '', brand: 'Kape',
     comp: { ...base, photo: { x: 0.24, y: 0.3, w: 0.52, h: 0.7, shape: 'rect', rotate: 0 }, headline: { x: 0.07, y: 0.08, w: 0.86, h: 0.18, align: 'center', upper: false }, subline: null, brand: { x: 0.5, y: 0.92, align: 'center', size: 0.03 }, stickers: [{ kind: 'pill', text: '12 hour steep', x: 0.84, y: 0.5, size: 0.16, rotate: 0, color: 'accent' }, { kind: 'pill', text: 'small batch', x: 0.16, y: 0.62, size: 0.16, rotate: 0, color: 'ink' }] },
   },
+  'diagonal-echo': {
+    headline: 'Stay cold', subline: '', brand: 'Kape',
+    comp: { ...base, photo: { x: 0.26, y: 0.22, w: 0.48, h: 0.72, shape: 'rect', rotate: 4 }, panels: [{ x: 0, y: 0.5, w: 1, h: 0.5, color: 'accent', radius: 0, opacity: 1, points: [0, 0.62, 1, 0.38, 1, 1, 0, 1] }, { x: 0, y: 0, w: 0.3, h: 0.3, color: 'ink', radius: 0, opacity: 0.12, points: [0, 0, 0.42, 0, 0, 0.3] }], echo: { text: 'cold', rows: 4, y: 0.52, size: 0.2, color: 'ink', style: 'alternate', layer: 'behind' }, accents: [{ kind: 'crop-marks', x: 0.05, y: 0.05, size: 0.05, color: 'ink' }, { kind: 'crosshair', x: 0.85, y: 0.2, size: 0.07, color: 'ink' }, { kind: 'droplet', x: 0.8, y: 0.66, size: 0.04, color: 'bg' }, { kind: 'droplet', x: 0.86, y: 0.74, size: 0.028, color: 'bg' }], headline: { x: 0.08, y: 0.08, w: 0.6, h: 0.1, align: 'left', upper: true }, subline: null, brand: { x: 0.5, y: 0.9, align: 'center', size: 0.028 } },
+  },
   'type-behind': {
     headline: 'New season drop', subline: '', brand: 'Kape',
     comp: { ...base, photo: { x: 0.25, y: 0.24, w: 0.5, h: 0.76, shape: 'rect', rotate: 0 }, bigWords: [{ text: 'fresh', x: 0.5, y: 0.5, size: 0.42, rotate: 0, color: 'accent', layer: 'behind', font: 'headline' }, { text: 'just in', x: 0.72, y: 0.78, size: 0.11, rotate: -8, color: 'ink', layer: 'front', font: 'script' }], headline: { x: 0.07, y: 0.07, w: 0.6, h: 0.08, align: 'left', upper: false }, subline: null, brand: { x: 0.93, y: 0.07, align: 'right', size: 0.028 }, stickers: [{ kind: 'arrow', text: '', x: 0.18, y: 0.7, size: 0.14, rotate: 15, color: 'ink' }] },
