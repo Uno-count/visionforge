@@ -12,7 +12,7 @@ const modeModel = computed({
   get: () => mode.value,
   set: (v: unknown) => { if (v === 'quick' || v === 'detailed') mode.value = v },
 })
-const EXAMPLES = ['Launch this product', 'Weekend promo for this', 'Announce our new flavour', 'Christmas post']
+const EXAMPLES = ['Launch this product', 'Promote our service', 'Book a free consultation', 'Meet the team', 'Before and after', 'Event recap', 'Christmas post']
 
 const pill = 'h-9 rounded-full border border-input px-3.5 text-sm font-normal hover:border-foreground hover:bg-transparent hover:text-foreground data-[state=on]:border-foreground data-[state=on]:bg-foreground data-[state=on]:text-background'
 const colorFields = [
@@ -51,13 +51,13 @@ const voice = computed({
       <div class="grid gap-4 border-t py-6">
         <StudioField v-if="!brandKit" label="Business name" for="q-business"><Input id="q-business" v-model="form.business" class="h-11 text-base" placeholder="e.g. Qahwa House" /></StudioField>
         <StudioField label="What do you want to post?" for="q-brief">
-          <Textarea id="q-brief" v-model="form.brief" class="text-base" rows="3" placeholder="e.g. Launch this product. It's our new cardamom cold brew, out this Friday." />
+          <Textarea id="q-brief" v-model="form.brief" class="text-base" rows="3" placeholder="e.g. Launch this product, out this Friday. Or: promote our home cleaning service, book now." />
         </StudioField>
         <div class="flex flex-wrap gap-2">
           <Button v-for="ex in EXAMPLES" :key="ex" type="button" variant="outline" class="h-8 rounded-full text-[13px] font-normal" @click="form.brief = ex">{{ ex }}</Button>
         </div>
       </div>
-      <StudioFormSection :step="1" title="Photos (product, place or people)" :icon="ImagesIcon">
+      <StudioFormSection :step="1" title="Photos (product, people, place or your work)" :icon="ImagesIcon">
         <StudioPhotoUploader />
       </StudioFormSection>
       <StudioFormSection id="sizes" :step="2" title="Sizes" :icon="RatioIcon">
