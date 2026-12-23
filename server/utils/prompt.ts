@@ -109,7 +109,7 @@ ${SERVICE_RULES}
 - Reflow per shape, so the same idea fits every size: a wide canvas puts the headline on one side and the visual on the other; a tall canvas stacks them (echo type gets 4 or 5 rows) and keeps the headline, subline, button and brand out of the top and bottom 12%, which Stories and Reels cover with their own buttons.`
 }
 
-export function buildUserPrompt(c: ClientContext, photoCount: number, direction: GenerateRequest['direction'] = { angle: 'auto', avoid: [] }, trends: GenerateRequest['trends'] = { webSearch: false }, brand: BrandSystem | null = null, cutouts: number[] = [], inspiration: string | null = null): string {
+export function buildUserPrompt(c: ClientContext, photoCount: number, direction: GenerateRequest['direction'] = { angle: 'auto', avoid: [] }, trends: GenerateRequest['trends'] = { webSearch: false }, brand: BrandSystem | null = null, cutouts: number[] = [], inspiration: string | null = null, ownInspiration = false): string {
   const formats = c.sizes
     .map(k => sizeByKey(k))
     .map(s => `- "${s.key}": ${s.name}, ${s.width}x${s.height}, posted on ${s.platform}`)
@@ -121,7 +121,7 @@ export function buildUserPrompt(c: ClientContext, photoCount: number, direction:
     : 'No reference photos were provided. The visual will be a branded abstract background, so do not describe a photo in the alt text, and set photoIndex to null.'
 
   const logo = c.logo
-    ? `\nThe last attached image (after any reference photos, and not counted in photoIndex) is the client's logo. It is placed on the creative as is. Use its colours and character as a strong cue for the palette, typeface and button style.`
+    ? `\nThe ${ownInspiration || brand?.references?.length ? 'image right after the reference photos' : 'last attached image (after any reference photos'}${ownInspiration || brand?.references?.length ? ' (' : ', '}not counted in photoIndex) is the client's logo. It is placed on the creative as is. Use its colours and character as a strong cue for the palette, typeface and button style.`
     : ''
 
   return `${photos}${logo}
@@ -162,7 +162,7 @@ Choose the layout that suits the photo and the goal: "overlay" (text over a full
 ${designLanguage(brand ? (brand.style ?? 'editorial') : 'auto')}
 ${SVG_RULES}
 ${compositionRules(c, photoCount)}
-${inspirationText(inspiration, photoCount)}Also choose a fallback template layout (layout), used only for a shape no design covers.
+${ownInspiration ? OWN_INSPIRATION : inspirationText(inspiration, photoCount)}Also choose a fallback template layout (layout), used only for a shape no design covers.
 Name that illustration in backgroundName (2 or 3 words).
 ${brand?.background === 'flat' && brand.style !== 'vibrant' ? 'altBackgrounds: an empty array (the brand uses flat colour).' : `altBackgrounds: two more backgrounds, each a different idea from the main illustration and from each other (for example a repeating pattern of one motif from the brief, a big cropped close-up of one object, or an abstract texture taken from the photo or the culture), with a 2 or 3 word name. Same rules as the illustration, but each under 3000 characters and calmer, so copy reads well on top.`}
 Also choose a fallback backdrop pattern, used only if no background can be shown: "glow", "mesh", "grid", "stripes", "dots", "waves" or "burst".
@@ -256,3 +256,6 @@ Tall canvas: ${b.tall}. Wide canvas: ${b.wide}.
 Make the first design follow this look closely (layer order, type treatment, photo treatment, decoration), and the other two variations of the same look. Recreate its energy and hierarchy, not literal text. Colours, fonts and rules still come from the brand kit and the context; the content comes from the request.
 `
 }
+
+const OWN_INSPIRATION = `The client picked their own inspiration design for this post: it is the last attached image, just before this text. Make the first design follow it closely: its layout and grid, layer order (what sits behind or in front of the subject), type treatment and scale, photo treatment (cutout, frames, tilt, crops) and decoration. Make the other two designs variations of the same look. Recreate its energy and hierarchy with this client's content: never copy its text, logos, products or people. Colours and fonts still come from the brand kit and the context. If brand kit style references are attached too, this pick leads for layout; use those only for mood.
+`

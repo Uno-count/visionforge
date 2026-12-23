@@ -78,6 +78,8 @@ export const generateRequestSchema = z.object({
   })).max(6).default([]),
   /** A look picked from the studio's inspiration gallery (key), or null to let Claude decide. */
   inspiration: z.string().max(40).nullable().default(null),
+  /** The client's own inspiration design (a poster or screenshot they uploaded), picked for this post. */
+  inspirationImage: z.string().max(600_000).regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/).nullable().default(null),
   /** Indexes of the photos shown as product cutouts (background removed) on the canvas. */
   cutouts: z.array(z.number().int().min(0).max(5)).max(6).default([]),
   /** Steers each run somewhere new: the chosen angle and the headlines already used for this client. */

@@ -14,8 +14,9 @@ export const EFFORT = 'medium' as const
 /** Claude's server-side web search, used when the brief asks for live trend research. */
 export const WEB_SEARCH_TOOL = { type: 'web_search_20260318' as const, name: 'web_search' as const, max_uses: 3 }
 
-export function buildRequest({ context, images, direction, trends, brand, cutouts, inspiration }: GenerateRequest) {
+export function buildRequest({ context, images, direction, trends, brand, cutouts, inspiration, inspirationImage }: GenerateRequest) {
   const logo = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(context.logo)
+  const own = inspirationImage ? /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(inspirationImage) : null
   const content: Anthropic.Beta.BetaContentBlockParam[] = [
     ...images.map(img => ({
       type: 'image' as const,
@@ -28,7 +29,9 @@ export function buildRequest({ context, images, direction, trends, brand, cutout
       const m = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(r)
       return m ? [{ type: 'image' as const, source: { type: 'base64' as const, media_type: m[1] as 'image/jpeg', data: m[2]! } }] : []
     }),
-    { type: 'text', text: buildUserPrompt(context, images.length, direction, trends, brand, cutouts, inspiration) },
+    // Last, the inspiration design the client picked for this post.
+    ...(own ? [{ type: 'image' as const, source: { type: 'base64' as const, media_type: own[1] as 'image/jpeg', data: own[2]! } }] : []),
+    { type: 'text', text: buildUserPrompt(context, images.length, direction, trends, brand, cutouts, own ? null : inspiration, !!own) },
   ]
   return {
     system: SYSTEM_PROMPT,
