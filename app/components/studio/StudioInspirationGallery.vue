@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CheckIcon, ImagePlusIcon, XIcon } from '@lucide/vue'
-import { watchDebounced } from '@vueuse/core'
+import { useLocalStorage, watchDebounced } from '@vueuse/core'
 import type { Inspiration } from '#shared/utils/inspirations'
 
 const { inspiration, photos, brandKit, form, myInspirations, pickedOwn, addInspirations, removeInspiration } = useStudio()
@@ -59,6 +59,10 @@ async function draw() {
 
 if (import.meta.client) watchDebounced([() => photos.value.map(p => `${p.id}${p.cutoutOn ? 'c' : ''}${p.cutout ? 'x' : ''}`).join(), palette, () => brandKit.value?.system.typeface, () => brandKit.value?.system.headlineCase], draw, { debounce: 150 })
 onMounted(() => nextTick(draw))
+/** Sample looks stay folded away: the client's own inspiration comes first. */
+const showSamples = useLocalStorage('visionforge:show-samples', false, { initOnMounted: true })
+watch(showSamples, v => v && nextTick(draw))
+const pickedSample = computed(() => inspirationByKey(inspiration.value))
 
 const photoCount = computed(() => photos.value.length)
 function needsNote(i: Inspiration) {
@@ -72,19 +76,8 @@ function pick(key: string) {
 
 <template>
   <div>
+    <p class="mb-3 text-[13px] text-muted-foreground">Upload posters or screenshots the client likes. Claude follows the one you pick.</p>
     <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-      <button
-        v-for="item in INSPIRATIONS" :key="item.key" type="button"
-        class="group relative grid gap-1.5 rounded-[14px] border-2 p-1.5 text-left transition"
-        :class="inspiration === item.key ? 'border-brand' : 'border-transparent hover:border-input'"
-        :aria-pressed="inspiration === item.key"
-        @click="pick(item.key)"
-      >
-        <canvas :ref="el => (canvases[item.key] = el as HTMLCanvasElement | null)" class="aspect-square w-full rounded-[10px]" />
-        <span v-if="inspiration === item.key" class="absolute right-3 top-3 grid size-6 place-items-center rounded-full bg-brand text-brand-foreground"><CheckIcon class="size-4" /></span>
-        <span class="px-0.5 text-[13px] font-medium leading-tight">{{ item.name }}</span>
-        <span class="px-0.5 text-[11px] leading-tight text-muted-foreground">{{ needsNote(item) || item.blurb }}</span>
-      </button>
       <ClientOnly>
       <div
         v-for="(m, i) in myInspirations" :key="m.id"
@@ -116,8 +109,35 @@ function pick(key: string) {
     </div>
     <p class="mt-2 text-[12px] text-muted-foreground">
       <template v-if="pickedOwn">Claude follows the layout, layering and type of your design, in your brand kit's colours and fonts, and never copies its text, logos or people. Sending it adds about $0.003.<template v-if="brandKit?.system.references?.length"> Your pick leads; the kit's style references only set the mood.</template></template>
-      <template v-else-if="inspiration">Claude builds the first design in this look and two variations, in your brand kit's colours and fonts. Tap it again to let Claude choose.</template>
-      <template v-else>Optional. Pick a look or upload your own, or leave it and Claude chooses the best three for your request.</template>
+      <template v-else-if="pickedSample">Claude builds the first design in the sample look "{{ pickedSample.name }}" and two variations, in your brand kit's colours and fonts.</template>
+      <template v-else>Optional. Pick one of your uploads, or leave it and Claude chooses the best three designs for your request.</template>
     </p>
+
+    <div class="mt-4 flex flex-wrap items-center gap-3 border-t pt-4">
+      <button type="button" role="switch" :aria-checked="showSamples" class="flex items-center gap-2.5 text-[13px]" @click="showSamples = !showSamples">
+        <span class="relative h-5 w-9 rounded-full transition-colors" :class="showSamples ? 'bg-brand' : 'bg-input'">
+          <span class="absolute top-0.5 size-4 rounded-full bg-white shadow transition-all" :class="showSamples ? 'left-[18px]' : 'left-0.5'" />
+        </span>
+        Show sample inspiration
+      </button>
+      <span v-if="pickedSample && !showSamples" class="inline-flex items-center gap-1.5 rounded-full border border-brand px-3 py-1 text-[12px]">
+        Using sample: {{ pickedSample.name }}
+        <button type="button" class="text-muted-foreground hover:text-foreground" aria-label="Stop using this sample" @click="inspiration = null"><XIcon class="size-3.5" /></button>
+      </span>
+    </div>
+    <div v-if="showSamples" class="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+      <button
+        v-for="item in INSPIRATIONS" :key="item.key" type="button"
+        class="group relative grid gap-1.5 rounded-[14px] border-2 p-1.5 text-left transition"
+        :class="inspiration === item.key ? 'border-brand' : 'border-transparent hover:border-input'"
+        :aria-pressed="inspiration === item.key"
+        @click="pick(item.key)"
+      >
+        <canvas :ref="el => (canvases[item.key] = el as HTMLCanvasElement | null)" class="aspect-square w-full rounded-[10px]" />
+        <span v-if="inspiration === item.key" class="absolute right-3 top-3 grid size-6 place-items-center rounded-full bg-brand text-brand-foreground"><CheckIcon class="size-4" /></span>
+        <span class="px-0.5 text-[13px] font-medium leading-tight">{{ item.name }}</span>
+        <span class="px-0.5 text-[11px] leading-tight text-muted-foreground">{{ needsNote(item) || item.blurb }}</span>
+      </button>
+    </div>
   </div>
 </template>
