@@ -80,7 +80,10 @@ export async function plainBackgroundCutout(img: HTMLImageElement): Promise<HTML
   const ch = (k: number) => border.map(i => d[i * 4 + k]!).sort((a, b) => a - b)[border.length >> 1]!
   const bg = [ch(0), ch(1), ch(2)]
   const dist = (i: number) => Math.hypot(d[i * 4]! - bg[0]!, d[i * 4 + 1]! - bg[1]!, d[i * 4 + 2]! - bg[2]!)
-  if (border.some(i => d[i * 4 + 3]! < 250)) return null // already transparent: leave it
+  // Already transparent (a PNG with the background removed): it is the cutout, trimmed to the subject.
+  const clear = border.filter(i => d[i * 4 + 3]! < 16).length / border.length
+  if (clear > 0.6) return trimTransparent(img)
+  if (border.some(i => d[i * 4 + 3]! < 250)) return null
   const TOL = 34
   const match = border.filter(i => dist(i) < TOL).length / border.length
   if (match < 0.9) return null
