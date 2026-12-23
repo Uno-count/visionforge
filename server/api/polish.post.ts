@@ -65,7 +65,7 @@ Look at the render closely, with the request and the inspiration in mind:
 3. Return the corrected composition: the same JSON shape, changing positions, sizes, layers and decorations (you may add, move or remove accents, stickers, panels, bigWords, echo and photo options such as slice and outline). Keep the copy as it is. Align text to shared edges, keep 0.06 margins for text, give the subject the scale the idea needs, and keep only decorations that frame or point at something.
 
 Field reference (one composition is one object of "compositions" here): ${DESIGNS_FORMAT}
-Coordinates are fractions of the canvas, 0,0 top-left. The text is drawn last and shrunk to fit its box.`
+Coordinates are fractions of the canvas, 0,0 top-left. The text is drawn last and shrunk to fit its box.${b.composition.locked?.length ? `\nThe client placed these elements by hand: ${b.composition.locked.join(', ')}. Leave them exactly as they are, keep "locked" as it is, and arrange everything else around them.` : ''}`
 
   const content: Anthropic.Beta.BetaContentBlockParam[] = [img(b.render), ...(b.inspirationImage ? [img(b.inspirationImage)] : []), { type: 'text', text }]
   let message: Anthropic.Beta.BetaMessage & { parsed_output?: { idea: string, problems: string, composition: string } | null }

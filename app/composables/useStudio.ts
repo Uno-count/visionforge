@@ -515,7 +515,8 @@ export const useStudio = createGlobalState(() => {
           inspirationImage: pickedOwn.value?.src ?? null,
         },
       })
-      design.compositions.splice(i, 1, res.composition)
+      // Anything the client placed by hand stays where they put it.
+      design.compositions.splice(i, 1, keepLocked(design.compositions[i]!, res.composition))
       if (!quiet) toast.success(`Polished for ${formatUsd(res.costUsd)}. ${res.problems}`.slice(0, 220))
       lastPolish.value = { costUsd: res.costUsd, problems: res.problems }
     }
