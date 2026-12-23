@@ -44,7 +44,7 @@ Colours: main background ${b.palette.bg}, second background ${b.palette.alt}, te
 typeface: "${b.typeface}". Headlines are set in ${cases[b.headlineCase]} (the renderer applies the case; write the headline naturally).
 ctaStyle: ${b.ctaStyle === 'auto' ? 'decide per post, following the button rules below' : `"${b.ctaStyle}"`}. brandStyle: ${JSON.stringify(b.brandStyle)}.${b.designNotes?.trim() ? `\nBrand guidelines (follow them):\n${b.designNotes.trim()}` : ''}
 Style: ${b.style === 'vibrant' ? 'VIBRANT' : 'EDITORIAL'} (see the design language below).${b.references?.length ? `\nThe style reference images attached (after the photos and logo) show the look this client wants: match their mood, colour treatment, decoration, type scale and layout ideas, in this brand's colours, without copying their text or logos.` : ''}
-Background: ${b.style === 'vibrant' ? 'illustrated: a gradient with decorative props, as the vibrant language describes. altBackgrounds: two variations of it.' : b.background === 'flat'
+Background: ${b.style === 'vibrant' ? 'illustrated: a gradient with decorative props, as the vibrant language describes. altBackgrounds is an empty array.' : b.background === 'flat'
     ? 'flat colour. backgroundSvg is only a subtle variant of the flat field: the bg rect plus at most two large, quiet geometric shapes in the brand colours (a colour band, a big circle or arch). No motifs or objects. altBackgrounds is an empty array.'
     : 'illustrated, in the brand colours only, calm and consistent across posts.'}
 </brand_system>`
@@ -166,7 +166,7 @@ ${SVG_RULES}
 ${compositionRules(c, photoCount)}
 ${ownInspiration ? OWN_INSPIRATION : inspirationText(inspiration, photoCount)}Also choose a fallback template layout (layout), used only for a shape no design covers.
 Name that illustration in backgroundName (2 or 3 words).
-${brand?.background === 'flat' && brand.style !== 'vibrant' ? 'altBackgrounds: an empty array (the brand uses flat colour).' : `altBackgrounds: two more backgrounds, each a different idea from the main illustration and from each other (for example a repeating pattern of one motif from the brief, a big cropped close-up of one object, or an abstract texture taken from the photo or the culture), with a 2 or 3 word name. Same rules as the illustration, but each under 3000 characters and calmer, so copy reads well on top.`}
+altBackgrounds: an empty array (the studio offers the main background and plain colour).
 Also choose a fallback backdrop pattern, used only if no background can be shown: "glow", "mesh", "grid", "stripes", "dots", "waves" or "burst".
 Choose the typeface that fits the brand voice: ${TYPEFACE_TEXT}.
 Decide whether the image needs a button at all (ctaStyle). A social post is not a web page: nothing on it can be clicked, and the call to action usually belongs in the caption. Default to "none" (no button; the design is cleaner). Use a button only when it carries something worth seeing on the image, such as a promo code, a date or a clear "order now" for a launch, and then pick the style that fits: "pill" (rounded, soft and friendly), "block" (square corners, uppercase, confident and modern), "outline" (thin border, quiet and premium), "underline" (text link with a thick accent underline, editorial and understated), "ticket" (a coupon with notched edges, for promo codes, discounts and sales), "brutal" (hard border with a solid offset shadow, loud and playful, youth and streetwear) or "arrow" (uppercase text with a long arrow line, minimal and architectural).

@@ -496,7 +496,7 @@ export const useStudio = createGlobalState(() => {
     polishing.value = true
     try {
       // A smaller copy is plenty for checking placement and keeps the request light.
-      const k = Math.min(1, 1080 / Math.max(width, height))
+      const k = Math.min(1, 800 / Math.max(width, height))
       const small = document.createElement('canvas')
       small.width = Math.round(width * k)
       small.height = Math.round(height * k)

@@ -217,7 +217,7 @@ export const creativeSchema = z.object({
   })).describe('One caption per requested format, written natively for that platform.'),
   hashtags: z.array(z.string()).describe('6 to 10 hashtags, each starting with #.'),
   altText: z.string().describe('Alt text for the finished image, at most 30 words.'),
-  imagePrompt: z.string().describe('Detailed prompt a text-to-image model could use to create the hero photo.'),
+  imagePrompt: z.string().describe('Always an empty string (no image model is used).'),
   palette: z.object({ bg: z.string(), ink: z.string(), accent: z.string() }).describe('Hex colours (#rrggbb) for background, text and accent; ink must be readable on bg. Rules are in the prompt.'),
   layout: z.enum(layoutKeys).describe('Fallback template layout.'),
   designs: z.array(designSchema).describe('Your designs, each composed per canvas shape. Rules are in the prompt.'),
