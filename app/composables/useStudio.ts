@@ -485,6 +485,46 @@ export const useStudio = createGlobalState(() => {
     error.value = ''
   }
 
+  /** Claude looks at the poster as rendered, with the request and inspiration, and fixes its layout. */
+  const polishing = ref(false)
+  async function polish(canvas: HTMLCanvasElement, width: number, height: number) {
+    const m = /^design-(\d+)$/.exec(layout.value)
+    const design = m ? creative.value.designs?.[Number(m[1])] : null
+    const i = design ? design.compositions.findIndex(c => c.aspect === aspectOf(width, height)) : -1
+    if (!design || i < 0) return
+    polishing.value = true
+    try {
+      // A smaller copy is plenty for checking placement and keeps the request light.
+      const k = Math.min(1, 1080 / Math.max(width, height))
+      const small = document.createElement('canvas')
+      small.width = Math.round(width * k)
+      small.height = Math.round(height * k)
+      small.getContext('2d')!.drawImage(canvas, 0, 0, small.width, small.height)
+      const res = await $fetch<{ composition: Composition, idea: string, problems: string, costUsd: number }>('/api/polish', {
+        method: 'POST',
+        body: {
+          render: small.toDataURL('image/jpeg', 0.85),
+          composition: design.compositions[i],
+          width, height,
+          business: (savedContext.value ?? form.value).business,
+          request: (savedContext.value ?? form.value).brief,
+          headline: creative.value.headline,
+          subline: creative.value.subline,
+          inspiration: inspirationByKey(inspiration.value)?.key ?? null,
+          inspirationImage: pickedOwn.value?.src ?? null,
+        },
+      })
+      design.compositions.splice(i, 1, res.composition)
+      toast.success(`Polished for ${formatUsd(res.costUsd)}. ${res.problems}`.slice(0, 220))
+    }
+    catch (e) {
+      toast.error(errorText(e, 'Could not polish this poster.'))
+    }
+    finally {
+      polishing.value = false
+    }
+  }
+
   async function generate() {
     error.value = ''
     const c = form.value
@@ -544,7 +584,7 @@ export const useStudio = createGlobalState(() => {
 
   return {
     logoImage,
-    inspiration, myInspirations, pickedOwn, addInspirations, removeInspiration, brandKit, brandKits, proposing, proposals, pickDirection, loadBrandKits, useBrandKit, newBrandKit, saveBrandKit, deleteBrandKit, proposeBrandKit,
+    polish, polishing, inspiration, myInspirations, pickedOwn, addInspirations, removeInspiration, brandKit, brandKits, proposing, proposals, pickDirection, loadBrandKits, useBrandKit, newBrandKit, saveBrandKit, deleteBrandKit, proposeBrandKit,
     form, photos, heroIndex, heroPhoto, heroCutout, toggleCutout, creative, isSample, layout, backdrop, illustration, backgrounds, designs, originalPalette, angle, history, activeSize, seed,
     webSearch,
     loading, status, error, orderedSizes, maxPhotos: MAX_PHOTOS,

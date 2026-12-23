@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { DownloadIcon, PenLineIcon, RefreshCwIcon } from '@lucide/vue'
+import { DownloadIcon, PenLineIcon, RefreshCwIcon, SparklesIcon } from '@lucide/vue'
 import { watchDebounced } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import type { BrandStyle, LayoutKey } from '#shared/types/creative'
@@ -10,7 +10,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
-const { form, creative, layout, backdrop, illustration, backgrounds, designs, originalPalette, activeSize, seed, heroPhoto, photos, loading, orderedSizes, nextVariation, generate, estimate, renderInput, logoImage } = useStudio()
+const { form, creative, layout, backdrop, illustration, backgrounds, designs, originalPalette, activeSize, seed, heroPhoto, photos, loading, orderedSizes, nextVariation, generate, estimate, renderInput, logoImage, polish, polishing } = useStudio()
 const paletteEdited = computed(() => (['bg', 'ink', 'accent'] as const).some(k => creative.value.palette[k] !== originalPalette.value[k]))
 /** The name's style, as Claude designed it (only used when there is no logo). */
 function setNameStyle(key: keyof BrandStyle, v: unknown) {
@@ -20,6 +20,12 @@ function setNameStyle(key: keyof BrandStyle, v: unknown) {
 function resetPalette() { creative.value.palette = { ...originalPalette.value } }
 const newCopyTitle = computed(() => estimate.value?.estimate.costUsd != null ? `Writes a new take with Claude, about ${formatUsd(estimate.value.estimate.costUsd)}` : 'Writes a new take with Claude')
 const canvas = ref<HTMLCanvasElement>()
+/** Polish needs one of Claude's designs composed for this shape. */
+const canPolish = computed(() => {
+  const m = /^design-(\d+)$/.exec(layout.value)
+  const d = m ? creative.value.designs?.[Number(m[1])] : null
+  return !!d?.compositions.some(c => c.aspect === aspectOf(size.value.width, size.value.height))
+})
 const size = computed(() => sizeByKey(activeSize.value))
 
 const pill = 'h-9 rounded-full border border-input px-3.5 text-[13px] font-normal hover:bg-transparent hover:text-foreground data-[state=on]:border-foreground data-[state=on]:bg-foreground data-[state=on]:text-background'
@@ -98,6 +104,7 @@ async function savePng() {
         </NativeSelect>
         <Button variant="outline" class="h-10 rounded-full" title="Free: changes layout, background and pattern" @click="nextVariation"><RefreshCwIcon /> Shuffle look</Button>
         <Button variant="outline" class="h-10 rounded-full" :disabled="loading" :title="newCopyTitle" @click="generate"><Spinner v-if="loading" /><PenLineIcon v-else /> New copy</Button>
+        <Button v-if="canPolish" variant="outline" class="h-10 rounded-full" :disabled="polishing || loading" title="Claude looks at this poster with your request and inspiration and fixes the placement, about $0.08" @click="canvas && polish(canvas, size.width, size.height)"><Spinner v-if="polishing" /><SparklesIcon v-else /> Polish with Claude</Button>
         <Button class="h-10 rounded-full font-semibold" @click="savePng"><DownloadIcon /> Save PNG</Button>
       </div>
     </div>
