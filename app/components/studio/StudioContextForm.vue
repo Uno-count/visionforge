@@ -20,7 +20,8 @@ const angleHint = computed(() => ANGLES.find(a => a.key === angle.value)?.hint ?
 </script>
 
 <template>
-  <form class="min-w-0" autocomplete="off" @submit.prevent="generate">
+  <!-- Only the Generate button starts a (paid) run: Enter in a field or another button never submits. -->
+  <form class="min-w-0" autocomplete="off" @submit.prevent>
     <StudioBrandKit />
 
     <div class="grid gap-4 border-t py-6">
@@ -77,7 +78,7 @@ const angleHint = computed(() => ANGLES.find(a => a.key === angle.value)?.hint ?
 
     <div class="flex flex-wrap items-center gap-3 border-t pt-5">
       <StudioEstimate />
-      <Button type="submit" size="lg" :disabled="loading" class="h-12 rounded-full bg-brand px-6 text-base font-semibold text-brand-foreground hover:bg-brand/90">
+      <Button type="button" size="lg" :disabled="loading" @click="generate" class="h-12 rounded-full bg-brand px-6 text-base font-semibold text-brand-foreground hover:bg-brand/90">
         <Spinner v-if="loading" />
         <WandSparklesIcon v-else />
         {{ history.length ? 'Generate a new take' : 'Generate content' }}
