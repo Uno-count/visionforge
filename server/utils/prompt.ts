@@ -1,5 +1,6 @@
 import type { BrandSystem, ClientContext, GenerateRequest } from '#shared/types/creative'
 import { ANGLES, aspectOf, sizeByKey } from '#shared/utils/sizes'
+import { inspirationByKey } from '#shared/utils/inspirations'
 
 export const SYSTEM_PROMPT = `You are VisionForge, a senior creative director and social media copywriter.
 You turn a client's business context, brand, audience and creative brief into one on-brand social media creative.
@@ -108,7 +109,7 @@ ${SERVICE_RULES}
 - A wide canvas usually puts text and visual side by side, a tall one stacks them.`
 }
 
-export function buildUserPrompt(c: ClientContext, photoCount: number, direction: GenerateRequest['direction'] = { angle: 'auto', avoid: [] }, trends: GenerateRequest['trends'] = { webSearch: false }, brand: BrandSystem | null = null, cutouts: number[] = []): string {
+export function buildUserPrompt(c: ClientContext, photoCount: number, direction: GenerateRequest['direction'] = { angle: 'auto', avoid: [] }, trends: GenerateRequest['trends'] = { webSearch: false }, brand: BrandSystem | null = null, cutouts: number[] = [], inspiration: string | null = null): string {
   const formats = c.sizes
     .map(k => sizeByKey(k))
     .map(s => `- "${s.key}": ${s.name}, ${s.width}x${s.height}, posted on ${s.platform}`)
@@ -161,7 +162,7 @@ Choose the layout that suits the photo and the goal: "overlay" (text over a full
 ${designLanguage(brand ? (brand.style ?? 'editorial') : 'auto')}
 ${SVG_RULES}
 ${compositionRules(c, photoCount)}
-Also choose a fallback template layout (layout), used only for a shape no design covers.
+${inspirationText(inspiration, photoCount)}Also choose a fallback template layout (layout), used only for a shape no design covers.
 Name that illustration in backgroundName (2 or 3 words).
 ${brand?.background === 'flat' && brand.style !== 'vibrant' ? 'altBackgrounds: an empty array (the brand uses flat colour).' : `altBackgrounds: two more backgrounds, each a different idea from the main illustration and from each other (for example a repeating pattern of one motif from the brief, a big cropped close-up of one object, or an abstract texture taken from the photo or the culture), with a 2 or 3 word name. Same rules as the illustration, but each under 3000 characters and calmer, so copy reads well on top.`}
 Also choose a fallback backdrop pattern, used only if no background can be shown: "glow", "mesh", "grid", "stripes", "dots", "waves" or "burst".
@@ -230,5 +231,17 @@ The client gave a short request rather than a full brief: "${c.brief.trim() || '
 Work out the missing ${missing.join(', ')} yourself from that request, the brand kit, the business and the photos, the way a good agency would from a one-line client message. For example "launch this product" means a launch post for the product in the photos, and "promote our cleaning service" means a service post led by the people, place or result. Name or describe products and services only from what the request, context or photos show; never invent prices, dates or claims.
 </request>
 
+`
+}
+
+/** The look the client picked in the gallery. */
+function inspirationText(key: string | null, photoCount: number): string {
+  const i = inspirationByKey(key)
+  if (!i) return ''
+  const short = i.needs.photos > photoCount
+    ? ` It works best with ${i.needs.photos} photo${i.needs.photos > 1 ? 's' : ''} and only ${photoCount} ${photoCount === 1 ? 'was' : 'were'} given: adapt it (for example fewer frames, an inset crop of the same photo, or panels and big type in place of missing photos) without leaving empty holes.`
+    : ''
+  return `The client picked this look from the inspiration gallery: "${i.name}". ${i.hint}${short}
+Make the first design follow this look closely (poster type, type treatment, photo treatment, decoration), and the other two variations of the same look. Colours, fonts and rules still come from the brand kit and the context; the content comes from the request.
 `
 }

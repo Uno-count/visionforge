@@ -76,6 +76,8 @@ export const generateRequestSchema = z.object({
     mediaType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'image/gif']),
     data: z.string().max(8_000_000),
   })).max(6).default([]),
+  /** A look picked from the studio's inspiration gallery (key), or null to let Claude decide. */
+  inspiration: z.string().max(40).nullable().default(null),
   /** Indexes of the photos shown as product cutouts (background removed) on the canvas. */
   cutouts: z.array(z.number().int().min(0).max(5)).max(6).default([]),
   /** Steers each run somewhere new: the chosen angle and the headlines already used for this client. */
