@@ -182,6 +182,8 @@ export const compositionSchema = z.object({
     opacity: z.number().describe('0.1 to 1.'),
     points: z.array(z.number()).max(12).optional(),
   })).describe('0 to 3 solid shapes for colour blocking or behind text.'),
+  /** Elements the client placed by hand in the editor ("headline", "stickers.1"...): the placement pass leaves them where they are. */
+  locked: z.array(z.string().max(20)).max(40).optional(),
   stickers: z.array(z.object({
     kind: z.enum(stickerKinds),
     text: z.string().describe('1 to 4 short words, e.g. "20% OFF", "NEW", "Dis 17-31".'),

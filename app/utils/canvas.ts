@@ -120,6 +120,11 @@ function rrect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) 
 }
 
 type Img = HTMLImageElement | HTMLCanvasElement
+
+/** Where an element of a composed design was drawn, so the editor can select and move it. Rects are canvas pixels. */
+export interface Hit { id: string, label: string, r: { x: number, y: number, w: number, h: number }, resizable: boolean }
+let HITS: Hit[] = []
+const hit = (id: string, label: string, r: { x: number, y: number, w: number, h: number }, resizable = true) => { HITS.push({ id, label, r: { ...r }, resizable }) }
 const dims = (img: Img): [number, number] => (img instanceof HTMLImageElement ? [img.naturalWidth, img.naturalHeight] : [img.width, img.height])
 
 /** Cover-fits the whole image, or a zoomed part of it (crop in fractions), into a box. */
@@ -241,8 +246,14 @@ function bigWord(ctx: Ctx, bw: NonNullable<Composition['bigWords']>[number], W: 
     ctx.fillStyle = color
     ctx.fillText(text, 0, 0)
   }
+  const tw = ctx.measureText(text).width
   setTracking(ctx, 0)
   ctx.restore()
+  // The rotated word's bounding box.
+  const a = clamp(bw.rotate, -90, 90) * Math.PI / 180
+  const bw2 = Math.abs(tw * Math.cos(a)) + Math.abs(px * Math.sin(a))
+  const bh2 = Math.abs(tw * Math.sin(a)) + Math.abs(px * Math.cos(a))
+  return { x: bw.x * W - bw2 / 2, y: bw.y * H - bh2 / 2, w: bw2, h: bh2 }
 }
 
 function cover(ctx: Ctx, img: HTMLImageElement, x: number, y: number, w: number, h: number) {
@@ -1126,6 +1137,7 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
   // Thin rules are decorations: they are placed with the other details once the text is laid out.
   const isRule = (p: Composition['panels'][number]) => (p.w < 0.012 || p.h < 0.012) && !p.points
   const rules = comp.panels.slice(0, 3).filter(isRule)
+  const locked = new Set(comp.locked ?? [])
   const panels = comp.panels.slice(0, 3).filter(p => !isRule(p)).map((p) => {
     // A panel with points is a polygon (diagonal colour blocks); its points may run off the canvas.
     const pts = p.points && p.points.length >= 6 ? p.points.slice(0, p.points.length - (p.points.length % 2)) : null
@@ -1147,6 +1159,7 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
     }
     ctx.globalAlpha = 1
   }
+  comp.panels.slice(0, 3).forEach((p, i) => { if (!isRule(p)) hit(`panels.${i}`, 'Colour block', panelPx(p)) })
   const inPanel = (x: number, y: number, p: typeof panels[number]) => (p.path ? ctx.isPointInPath(p.path, x, y) : inside(x, y, p.r))
 
   let photoRect: Rect | null = null
@@ -1279,16 +1292,18 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
 
   // Behind the photos: echo type, huge words and accents marked "behind" (type behind the subject).
   if (comp.echo && comp.echo.layer !== 'front') echoType(ctx, comp.echo, W, H, short, pal)
-  for (const bw of (comp.bigWords ?? []).slice(0, 2)) if (bw.layer === 'behind' && bw.text.trim()) bigWord(ctx, bw, W, H, short, pal)
+  ;(comp.bigWords ?? []).slice(0, 2).forEach((bw, i) => { if (bw.layer === 'behind' && bw.text.trim()) hit(`bigWords.${i}`, 'Big word', bigWord(ctx, bw, W, H, short, pal)) })
   for (const a of (comp.accents ?? []).slice(0, 8)) if (a.layer === 'behind') accent(ctx, a, W, H, short, pal)
 
   // More photos (collage, grid, polaroids, insets), under the hero.
-  for (const p of (comp.photos ?? []).slice(0, 5)) {
+  ;(comp.photos ?? []).slice(0, 5).forEach((p, i) => {
     const src = input.photos?.[p.index]
-    if (!src?.img?.naturalWidth) continue
+    if (!src?.img?.naturalWidth) return
     // Shape "cutout" uses the cut-out subject when that photo has one; any other shape frames the full photo.
-    photoRects.push(src.cutout && (p.shape as string) === 'cutout' ? drawCutout(p, src.cutout) : drawFramed(p, src.img))
-  }
+    const r = src.cutout && (p.shape as string) === 'cutout' ? drawCutout(p, src.cutout) : drawFramed(p, src.img)
+    photoRects.push(r)
+    hit(`photos.${i}`, 'Photo', panelPx(p))
+  })
 
   // A polaroid or a zoomed crop of the hero frames the full photo, even when its cutout is on.
   const framedHero = comp.photo && (comp.photo.shape === 'polaroid' || comp.photo.crop)
@@ -1297,9 +1312,11 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
   else if (comp.photo && heroFull && framedHero) photoRect = drawFramed(comp.photo, heroFull)
   else if (comp.photo && fill) photoRect = drawFramed({ ...comp.photo, mono: photo ? comp.photo.mono : false }, fill)
   if (photoRect) photoRects.push(photoRect)
+  if (comp.photo && photoRect) hit('photo', 'Main photo', panelPx(comp.photo))
+  if (comp.echo) hit('echo', 'Echo type', { x: 0, y: clamp(comp.echo.y, 0, 1) * H - Math.min(H * 0.3, clamp(comp.echo.size, 0.06, 0.4) * short * Math.round(clamp(comp.echo.rows, 1, 6)) * 0.6), w: W, h: Math.min(H * 0.6, clamp(comp.echo.size, 0.06, 0.4) * short * Math.round(clamp(comp.echo.rows, 1, 6)) * 1.2) })
 
   if (comp.echo && comp.echo.layer === 'front') echoType(ctx, comp.echo, W, H, short, pal)
-  for (const bw of (comp.bigWords ?? []).slice(0, 2)) if (bw.layer === 'front' && bw.text.trim()) bigWord(ctx, bw, W, H, short, pal)
+  ;(comp.bigWords ?? []).slice(0, 2).forEach((bw, i) => { if (bw.layer === 'front' && bw.text.trim()) hit(`bigWords.${i}`, 'Big word', bigWord(ctx, bw, W, H, short, pal)) })
 
   /** The colour behind a point: a panel, the photo, or the background. */
   const behind = (x: number, y: number) => {
@@ -1330,7 +1347,7 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
 
   // Headline: as big as its box allows.
   const hr = px(comp.headline)
-  if (mark.w && overlaps(hr, { ...markRect, h: markRect.h + 20 * S }) && markRect.y <= hr.y + hr.h / 2) {
+  if (!locked.has('headline') && mark.w && overlaps(hr, { ...markRect, h: markRect.h + 20 * S }) && markRect.y <= hr.y + hr.h / 2) {
     const ny = markRect.y + markRect.h + 24 * S
     hr.h = Math.max(60 * S, hr.h - (ny - hr.y))
     hr.y = ny
@@ -1346,7 +1363,7 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
       r.w = right - r.x
     }
   }
-  besidePhoto(hr)
+  if (!locked.has('headline')) besidePhoto(hr)
   const headText = headlineInCase(input.headline, HEAD_CASE, comp.headline.upper)
   // Tight leading and slightly negative tracking, scaled to the size being tried.
   const headFont = (sz: number) => { setTracking(ctx, HEAD_TR * sz); return `${HEAD_W} ${sz}px ${HEAD}` }
@@ -1363,7 +1380,7 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
   let subAlign = comp.subline?.align ?? 'left'
   if (comp.subline && input.subline.trim()) {
     const r = px(comp.subline)
-    if (sliceGap) {
+    if (sliceGap && !locked.has('subline')) {
       // The answer line sits inside the slice's opening, centred under the lifted part.
       const g: Rect = sliceGap
       const w = Math.min(W * (1 - 2 * m), Math.max(r.w, g.w * 1.25))
@@ -1373,8 +1390,8 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
       r.h = g.h * 0.8
       subAlign = 'center'
     }
-    else besidePhoto(r)
-    if (!sliceGap && overlaps(r, { ...headUsed, h: headUsed.h + gap })) {
+    else if (!locked.has('subline')) besidePhoto(r)
+    if (!sliceGap && !locked.has('subline') && overlaps(r, { ...headUsed, h: headUsed.h + gap })) {
       const ny = headUsed.y + headUsed.h + gap
       r.h = Math.max(40 * S, r.h - (ny - r.y))
       r.y = ny
@@ -1392,7 +1409,7 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
     bx = clamp(bx, m * W, W - m * W - btn.w)
     let by = clamp(comp.cta.y, safe, 1 - safe) * H
     const r0: Rect = { x: bx, y: by, w: btn.w, h: btn.h }
-    for (const t of [headUsed, subRect]) if (t && overlaps(r0, { ...t, h: t.h + gap })) by = Math.max(by, t.y + t.h + gap)
+    if (!locked.has('cta')) for (const t of [headUsed, subRect]) if (t && overlaps(r0, { ...t, h: t.h + gap })) by = Math.max(by, t.y + t.h + gap)
     by = Math.min(by, H - safe * H - btn.h)
     btnRect = { x: bx, y: by, w: btn.w, h: btn.h }
   }
@@ -1408,20 +1425,20 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
   }
   // Placement pass: every front detail (rules, accents, stickers) is measured, grouped with the details
   // it touches, and a whole group is left out if any part would cross text. Arrows must point at something.
-  type Deco = { r: Rect, draw: () => void, arrowHead?: { x: number, y: number }, label?: boolean }
+  type Deco = { id: string, name: string, r: Rect, draw: () => void, arrowHead?: { x: number, y: number }, label?: boolean }
   const grow = (r: Rect, d: number): Rect => ({ x: r.x - d, y: r.y - d, w: r.w + 2 * d, h: r.h + 2 * d })
   const decos: Deco[] = []
   for (const p of rules) {
     const r = panelPx(p)
-    decos.push({ r, draw: () => { ctx.globalAlpha = clamp(p.opacity, 0.1, 1); ctx.fillStyle = pal[p.color] ?? pal.accent; ctx.fillRect(r.x, r.y, r.w, r.h); ctx.globalAlpha = 1 } })
+    decos.push({ id: `panels.${comp.panels.indexOf(p)}`, name: 'Line', r, draw: () => { ctx.globalAlpha = clamp(p.opacity, 0.1, 1); ctx.fillStyle = pal[p.color] ?? pal.accent; ctx.fillRect(r.x, r.y, r.w, r.h); ctx.globalAlpha = 1 } })
   }
-  for (const a of (comp.accents ?? []).slice(0, 8)) {
-    if (a.layer === 'behind') continue
-    if (a.kind === 'crop-marks') { accent(ctx, a, W, H, short, pal); continue }
+  ;(comp.accents ?? []).slice(0, 8).forEach((a, ai) => {
+    if (a.layer === 'behind') return
+    if (a.kind === 'crop-marks') { accent(ctx, a, W, H, short, pal); return }
     const sz = clamp(a.size, 0.01, 0.3) * short
-    decos.push({ r: { x: a.x * W - sz / 2, y: a.y * H - sz / 2, w: sz, h: sz }, draw: () => accent(ctx, a, W, H, short, pal) })
-  }
-  for (const st of comp.stickers.slice(0, 4)) {
+    decos.push({ id: `accents.${ai}`, name: 'Detail', r: { x: a.x * W - sz / 2, y: a.y * H - sz / 2, w: sz, h: sz }, draw: () => accent(ctx, a, W, H, short, pal) })
+  })
+  for (const [si, st] of comp.stickers.slice(0, 4).entries()) {
     if (!st.text.trim() && st.kind !== 'arrow') continue
     const sw = clamp(st.size, 0.1, 0.42) * W
     const c = stickerCentre(st, W, H)
@@ -1433,13 +1450,13 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
       const tail = { x: 2 * c.x - head.x, y: 2 * c.y - head.y }
       const e = sw * 0.1
       const r = { x: Math.min(head.x, tail.x) - e, y: Math.min(head.y, tail.y) - e, w: Math.abs(head.x - tail.x) + 2 * e, h: Math.abs(head.y - tail.y) + 2 * e }
-      decos.push({ r, draw: () => sticker(ctx, st, W, H, S, pal), arrowHead: head })
+      decos.push({ id: `stickers.${si}`, name: 'Arrow', r, draw: () => sticker(ctx, st, W, H, S, pal), arrowHead: head })
     }
     else {
       // A label carries content, so it is nudged clear of the text before it would be dropped.
       const box = (x: number, y: number): Rect => ({ x: x - sw / 2, y: y - sw * 0.22, w: sw, h: sw * 0.44 })
       let at = c
-      if (textRects.some(t => overlaps(box(c.x, c.y), grow(t, 14 * S)))) {
+      if (!locked.has(`stickers.${si}`) && textRects.some(t => overlaps(box(c.x, c.y), grow(t, 14 * S)))) {
         for (const d of [0.04, 0.08, 0.12, 0.16]) {
           const k = d * short
           const spot = [{ x: c.x, y: c.y - k }, { x: c.x, y: c.y + k }, { x: c.x + k, y: c.y }, { x: c.x - k, y: c.y }]
@@ -1448,7 +1465,7 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
         }
       }
       const moved = { ...st, x: at.x / W, y: at.y / H }
-      decos.push({ r: box(at.x, at.y), draw: () => sticker(ctx, moved, W, H, S, pal), label: true })
+      decos.push({ id: `stickers.${si}`, name: 'Label', r: box(at.x, at.y), draw: () => sticker(ctx, moved, W, H, S, pal), label: true })
     }
   }
   // Group details that touch each other (a tick cluster, a rule with its end dots).
@@ -1464,10 +1481,17 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
   const targets = [...photoRects, ...textRects, ...decos.filter(d => !d.arrowHead).map(d => d.r)]
   const bad = new Set<number>()
   decos.forEach((d, i) => {
+    if (locked.has(d.id)) return
     if (hitsText(d.r)) bad.add(find(i))
     if (d.arrowHead && !targets.some(t => dist(d.arrowHead!, t) < 0.06 * short)) bad.add(find(i))
   })
-  decos.forEach((d, i) => { if (!bad.has(find(i))) d.draw() })
+  // Anything placed by hand is drawn where the client put it.
+  decos.forEach((d, i) => { if (locked.has(d.id) || !bad.has(find(i))) { d.draw(); hit(d.id, d.name, d.r) } })
+
+  hit('headline', 'Headline', { x: hr.x, y: hr.y, w: hr.w, h: Math.max(head.h, head.size) })
+  if (subRect) hit('subline', 'Second line', subRect)
+  if (btnRect) hit('cta', 'Button', btnRect, false)
+  if (mark.w) hit('brand', input.logo ? 'Logo' : 'Business name', markRect)
 
   // Draw the text.
   backing(headUsed)
@@ -1504,7 +1528,8 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
 }
 
 /** Draws a finished social creative onto `canvas` at exactly width x height pixels. */
-export function renderCreative(canvas: HTMLCanvasElement, width: number, height: number, input: RenderInput) {
+export function renderCreative(canvas: HTMLCanvasElement, width: number, height: number, input: RenderInput): Hit[] {
+  HITS = []
   canvas.width = width
   canvas.height = height
   const face = TYPEFACES[input.typeface ?? 'modern'] ?? TYPEFACES.modern
@@ -1520,7 +1545,7 @@ export function renderCreative(canvas: HTMLCanvasElement, width: number, height:
   else BRAND = { font: 'body', weight: 'bold', upper: false, spacing: 'normal', color: 'ink', frame: 'none' }
   LOGO = input.logo && input.logo.complete && input.logo.naturalWidth ? input.logo : null
   const ctx = canvas.getContext('2d')
-  if (!ctx) return
+  if (!ctx) return []
   const W = width
   const H = height
   const pal: Palette = {
@@ -1554,7 +1579,7 @@ export function renderCreative(canvas: HTMLCanvasElement, width: number, height:
     const list = input.compositions ?? []
     // Only a composition made for this shape; another shape's would crowd or overlap.
     const comp = list.find(c => c.aspect === aspectOf(W, H))
-    if (comp) return drawComposed(ctx, W, H, S, pal, comp, input, photo)
+    if (comp) { drawComposed(ctx, W, H, S, pal, comp, input, photo); return HITS }
     layout = input.fallbackLayout ?? 'poster'
   }
 
@@ -1646,6 +1671,7 @@ export function renderCreative(canvas: HTMLCanvasElement, width: number, height:
       break
     }
   }
+  return []
 }
 
 export async function loadCanvasFonts() {
