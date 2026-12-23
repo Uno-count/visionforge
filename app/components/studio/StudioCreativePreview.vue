@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { DownloadIcon, PenLineIcon, RefreshCwIcon, SparklesIcon } from '@lucide/vue'
+import { DownloadIcon, MoveIcon, PenLineIcon, RefreshCwIcon, SparklesIcon } from '@lucide/vue'
+import type { Composition } from '#shared/types/creative'
+import type { Hit } from '~/utils/canvas'
 import { watchDebounced } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import type { BrandStyle, LayoutKey } from '#shared/types/creative'
@@ -42,8 +44,29 @@ async function draw() {
   if (!canvas.value) return
   await loadCanvasFonts()
   if (heroPhoto.value) await heroPhoto.value.decode().catch(() => undefined)
-  renderCreative(canvas.value, size.value.width, size.value.height, inputFor())
+  hits.value = renderCreative(canvas.value, size.value.width, size.value.height, inputFor())
 }
+
+/** Hand editing: what was drawn where, and the composition for the shape on screen. */
+const hits = shallowRef<Hit[]>([])
+const editing = ref(false)
+const selected = ref<string | null>(null)
+const shapeNames = { square: 'square and 4:5 sizes', tall: 'Story, Reel and other tall sizes', wide: 'wide sizes such as LinkedIn and Facebook links' }
+const shape = computed(() => aspectOf(size.value.width, size.value.height))
+const editable = computed<Composition | null>({
+  get: () => {
+    const m = /^design-(\d+)$/.exec(layout.value)
+    return (m ? creative.value.designs?.[Number(m[1])]?.compositions.find(c => c.aspect === shape.value) : null) ?? null
+  },
+  set: (v) => {
+    const m = /^design-(\d+)$/.exec(layout.value)
+    const d = m ? creative.value.designs?.[Number(m[1])] : null
+    const i = d ? d.compositions.findIndex(c => c.aspect === shape.value) : -1
+    if (d && i >= 0 && v) d.compositions.splice(i, 1, v)
+  },
+})
+watch([layout, activeSize], () => { selected.value = null })
+watch(editable, (v) => { if (!v) editing.value = false })
 
 onMounted(draw)
 watchDebounced([creative, layout, backdrop, illustration, activeSize, seed, heroPhoto, photos, () => form.value.business, logoImage], draw, { deep: true, debounce: 60 })
@@ -83,9 +106,15 @@ async function savePng() {
     </Tabs>
 
     <div class="relative my-3 grid min-h-60 place-items-center rounded-[18px] bg-[#0e0e10] p-4" :class="{ 'animate-pulse': loading }">
-      <canvas ref="canvas" class="block h-auto max-h-[62vh] w-auto max-w-full rounded-md shadow-[0_10px_40px_rgba(0,0,0,.5)]" :aria-label="creative.altText || 'Generated creative'" />
+      <div class="relative max-w-full">
+        <canvas ref="canvas" class="block h-auto max-h-[62vh] w-auto max-w-full rounded-md shadow-[0_10px_40px_rgba(0,0,0,.5)]" :aria-label="creative.altText || 'Generated creative'" />
+        <StudioPosterEditor v-if="editing && editable" v-model="editable" v-model:selected="selected" :hits="hits" :width="size.width" :height="size.height" />
+      </div>
       <span class="absolute bottom-2.5 right-3.5 text-xs text-muted-foreground">{{ size.width }} × {{ size.height }}</span>
     </div>
+    <p v-if="editing" class="-mt-1 mb-3 text-[12px] text-muted-foreground">
+      Editing the layout for {{ shapeNames[shape] }} only. Drag to move, pull the corner to resize, arrow keys nudge, Delete removes a detail, Cmd/Ctrl+Z undoes. What you place stays put, even after Polish. Free, no Claude call.
+    </p>
 
     <div class="flex flex-wrap items-center justify-between gap-2">
       <ToggleGroup v-model="layoutModel" type="single" :spacing="2" class="flex-wrap justify-start" aria-label="Layout">
@@ -104,6 +133,7 @@ async function savePng() {
         </NativeSelect>
         <Button variant="outline" class="h-10 rounded-full" title="Free: changes layout, background and pattern" @click="nextVariation"><RefreshCwIcon /> Shuffle look</Button>
         <Button variant="outline" class="h-10 rounded-full" :disabled="loading" :title="newCopyTitle" @click="generate"><Spinner v-if="loading" /><PenLineIcon v-else /> New copy</Button>
+        <Button v-if="editable" :variant="editing ? 'default' : 'outline'" class="h-10 rounded-full" title="Free: drag elements, resize from the corner, Delete removes a detail, Cmd/Ctrl+Z undoes" @click="editing = !editing; selected = null"><MoveIcon /> {{ editing ? 'Done editing' : 'Edit layout' }}</Button>
         <Button v-if="canPolish" variant="outline" class="h-10 rounded-full" :disabled="polishing || loading" title="Claude looks at this poster with your request and inspiration and fixes the placement, about $0.08" @click="canvas && polish(canvas, size.width, size.height)"><Spinner v-if="polishing" /><SparklesIcon v-else /> Polish with Claude</Button>
         <Button class="h-10 rounded-full font-semibold" @click="savePng"><DownloadIcon /> Save PNG</Button>
       </div>
