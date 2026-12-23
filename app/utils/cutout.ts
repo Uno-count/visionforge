@@ -26,6 +26,46 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   })
 }
 
+/**
+ * Cleans a cutout's mask: faint pixels become fully clear, and small islands (specks of background
+ * the model left behind) are removed, so a sticker outline only follows the subject itself.
+ */
+function cleanMask(im: ImageData) {
+  const { data, width: W, height: H } = im
+  const n = W * H
+  const solid = new Uint8Array(n)
+  for (let i = 0; i < n; i++) {
+    if (data[i * 4 + 3]! < 48) data[i * 4 + 3] = 0
+    else solid[i] = 1
+  }
+  // Label the connected solid regions (4-neighbour flood fill) and measure each.
+  const label = new Int32Array(n)
+  const sizes: number[] = [0]
+  const stack = new Int32Array(n)
+  for (let i = 0; i < n; i++) {
+    if (!solid[i] || label[i]) continue
+    const id = sizes.length
+    let top = 0
+    let count = 0
+    stack[top++] = i
+    label[i] = id
+    while (top) {
+      const p = stack[--top]!
+      count++
+      const x = p % W
+      if (x > 0 && solid[p - 1] && !label[p - 1]) { label[p - 1] = id; stack[top++] = p - 1 }
+      if (x < W - 1 && solid[p + 1] && !label[p + 1]) { label[p + 1] = id; stack[top++] = p + 1 }
+      if (p >= W && solid[p - W] && !label[p - W]) { label[p - W] = id; stack[top++] = p - W }
+      if (p < n - W && solid[p + W] && !label[p + W]) { label[p + W] = id; stack[top++] = p + W }
+    }
+    sizes.push(count)
+  }
+  const largest = sizes.reduce((a, b) => Math.max(a, b), 0)
+  // Keep the subject and anything sizeable (a second product, a held object); drop specks.
+  const keep = sizes.map(sz => sz >= largest * 0.04)
+  for (let i = 0; i < n; i++) if (data[i * 4 + 3]! && !keep[label[i]!]) data[i * 4 + 3] = 0
+}
+
 /** Crops away the empty (transparent) margins around the product. */
 async function trimTransparent(img: HTMLImageElement): Promise<HTMLImageElement> {
   const c = document.createElement('canvas')
@@ -33,7 +73,10 @@ async function trimTransparent(img: HTMLImageElement): Promise<HTMLImageElement>
   c.height = img.naturalHeight
   const ctx = c.getContext('2d', { willReadFrequently: true })!
   ctx.drawImage(img, 0, 0)
-  const { data, width, height } = ctx.getImageData(0, 0, c.width, c.height)
+  const im = ctx.getImageData(0, 0, c.width, c.height)
+  cleanMask(im)
+  ctx.putImageData(im, 0, 0)
+  const { data, width, height } = im
   let x0 = width
   let y0 = height
   let x1 = -1
