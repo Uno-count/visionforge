@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { CalculatorIcon, TriangleAlertIcon } from '@lucide/vue'
 import { Spinner } from '@/components/ui/spinner'
+import { POLISH_ESTIMATE_USD } from '#shared/utils/pricing'
 
 const { estimate, estimating, estimateError } = useStudio()
 const n = (v: number) => v.toLocaleString('en-US')
@@ -15,10 +16,10 @@ const n = (v: number) => v.toLocaleString('en-US')
       </span>
       <template v-if="estimate">
         <span class="font-display text-base font-bold">
-          ≈ {{ estimate.estimate.costUsd === null ? 'unknown' : formatUsd(estimate.estimate.costUsd) }}
+          ≈ {{ estimate.estimate.costUsd === null ? 'unknown' : formatUsd(estimate.estimate.costUsd + POLISH_ESTIMATE_USD) }}
         </span>
         <span class="text-muted-foreground">
-          {{ n(estimate.estimate.inputTokens) }} input tokens counted + ~{{ n(estimate.estimate.outputTokens) }} output assumed<template v-if="estimate.estimate.webSearch"> + ~{{ estimate.estimate.webSearch.searches }} web searches</template>
+          {{ n(estimate.estimate.inputTokens) }} input tokens counted + ~{{ n(estimate.estimate.outputTokens) }} output assumed<template v-if="estimate.estimate.webSearch"> + ~{{ estimate.estimate.webSearch.searches }} web searches</template> + ~{{ formatUsd(POLISH_ESTIMATE_USD) }} layout polish
           <template v-if="estimate.estimate.calibrationSamples >= 3"> (×{{ estimate.estimate.calibration.toFixed(2) }} from your last {{ estimate.estimate.calibrationSamples }} runs)</template>
         </span>
       </template>

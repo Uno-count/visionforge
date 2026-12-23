@@ -200,3 +200,6 @@ export function monthOf(d: Date | string): string {
 export function formatUsd(n: number): string {
   return `$${n < 1 ? n.toFixed(4) : n.toFixed(2)}`
 }
+
+/** What the automatic layout polish after each generation usually costs (one look at the first design). */
+export const POLISH_ESTIMATE_USD = 0.08

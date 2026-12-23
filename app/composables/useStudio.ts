@@ -487,7 +487,8 @@ export const useStudio = createGlobalState(() => {
 
   /** Claude looks at the poster as rendered, with the request and inspiration, and fixes its layout. */
   const polishing = ref(false)
-  async function polish(canvas: HTMLCanvasElement, width: number, height: number) {
+  const lastPolish = ref<{ costUsd: number, problems: string } | null>(null)
+  async function polish(canvas: HTMLCanvasElement, width: number, height: number, quiet = false) {
     const m = /^design-(\d+)$/.exec(layout.value)
     const design = m ? creative.value.designs?.[Number(m[1])] : null
     const i = design ? design.compositions.findIndex(c => c.aspect === aspectOf(width, height)) : -1
@@ -515,7 +516,8 @@ export const useStudio = createGlobalState(() => {
         },
       })
       design.compositions.splice(i, 1, res.composition)
-      toast.success(`Polished for ${formatUsd(res.costUsd)}. ${res.problems}`.slice(0, 220))
+      if (!quiet) toast.success(`Polished for ${formatUsd(res.costUsd)}. ${res.problems}`.slice(0, 220))
+      lastPolish.value = { costUsd: res.costUsd, problems: res.problems }
     }
     catch (e) {
       toast.error(errorText(e, 'Could not polish this poster.'))
@@ -568,6 +570,18 @@ export const useStudio = createGlobalState(() => {
       savedContext.value = JSON.parse(JSON.stringify(body.context)) as ClientContext
       savedUsage.value = { id: usage.id, costUsd: usage.totals.costUsd }
       savedId.value = null
+      // Claude checks the first design as rendered (with the request and inspiration) and fixes its placement.
+      if (result.designs.length) {
+        status.value = 'Polishing the layout…'
+        await nextTick()
+        await loadCanvasFonts()
+        await new Promise(r => setTimeout(r, 400)) // let the background illustration load
+        if (illustration.value) await illustration.value.decode().catch(() => undefined)
+        const size = sizeByKey(activeSize.value)
+        const c0 = document.createElement('canvas')
+        renderCreative(c0, size.width, size.height, renderInput())
+        await polish(c0, size.width, size.height, true)
+      }
       status.value = 'Done. Switch sizes and layouts in the preview.'
       queueSave(true).then(() => { if (savedId.value) status.value = 'Done and saved to history. Switch sizes and layouts in the preview.' })
     }
@@ -584,7 +598,7 @@ export const useStudio = createGlobalState(() => {
 
   return {
     logoImage,
-    polish, polishing, inspiration, myInspirations, pickedOwn, addInspirations, removeInspiration, brandKit, brandKits, proposing, proposals, pickDirection, loadBrandKits, useBrandKit, newBrandKit, saveBrandKit, deleteBrandKit, proposeBrandKit,
+    polish, polishing, lastPolish, inspiration, myInspirations, pickedOwn, addInspirations, removeInspiration, brandKit, brandKits, proposing, proposals, pickDirection, loadBrandKits, useBrandKit, newBrandKit, saveBrandKit, deleteBrandKit, proposeBrandKit,
     form, photos, heroIndex, heroPhoto, heroCutout, toggleCutout, creative, isSample, layout, backdrop, illustration, backgrounds, designs, originalPalette, angle, history, activeSize, seed,
     webSearch,
     loading, status, error, orderedSizes, maxPhotos: MAX_PHOTOS,
