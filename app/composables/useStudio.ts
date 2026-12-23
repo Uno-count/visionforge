@@ -339,7 +339,7 @@ export const useStudio = createGlobalState(() => {
 
   function renderInput(): RenderInput {
     const c = creative.value
-    return { headline: c.headline, subline: c.subline, cta: c.cta, palette: c.palette, layout: layout.value, brand: (savedContext.value ?? form.value).business.trim(), seed: seed.value, backdrop: renderBackdrop(illustration.value), typeface: c.typeface, illustration: illustration.value, photo: heroPhoto.value, ctaStyle: c.ctaStyle, brandStyle: c.brandStyle, logo: logoImage.value, compositions: designCompositions(), fallbackLayout: c.layout, headlineCase: c.headlineCase, photoCutout: heroCutout.value }
+    return { headline: c.headline, subline: c.subline, cta: c.cta, palette: c.palette, layout: layout.value, brand: (savedContext.value ?? form.value).business.trim(), seed: seed.value, backdrop: renderBackdrop(illustration.value), typeface: c.typeface, illustration: illustration.value, photo: heroPhoto.value, ctaStyle: c.ctaStyle, brandStyle: c.brandStyle, logo: logoImage.value, compositions: designCompositions(), fallbackLayout: c.layout, headlineCase: c.headlineCase, photoCutout: heroCutout.value, photos: photos.value.filter(p => p.img.naturalWidth).map(p => ({ img: p.img, cutout: p.cutoutOn && p.cutout ? p.cutout : null })) }
   }
 
   // ---- History: every generated creative is saved on the server, and edits to it are kept.

@@ -29,6 +29,8 @@ export interface RenderInput {
   headlineCase?: HeadlineCase
   /** The photo is a product cutout (transparent background): drawn whole, standing free. */
   photoCutout?: boolean
+  /** All uploaded photos, for designs that use more than one (cutout set when its cutout is on). */
+  photos?: { img: HTMLImageElement, cutout: HTMLImageElement | null }[]
 }
 
 type Ctx = CanvasRenderingContext2D
@@ -51,6 +53,8 @@ let HEAD_TR = TYPEFACES.modern.track
 let HEAD_CASE: HeadlineCase | undefined
 const setTracking = (ctx: Ctx, px: number) => { if ('letterSpacing' in ctx) (ctx as Ctx & { letterSpacing: string }).letterSpacing = `${px}px` }
 const BODY = '"Inter Tight"'
+/** Script accent for big words, paired with the heavy headline face. */
+const SCRIPT = '"Great Vibes"'
 
 export const isHex = (c: unknown): c is string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)
 const hexOr = (c: unknown, f: string) => (isHex(c) ? c : f)
@@ -113,6 +117,95 @@ function fit(ctx: Ctx, text: string, w: number, maxLines: number, start: number,
 function rrect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath()
   ctx.roundRect(x, y, w, h, r)
+}
+
+type Img = HTMLImageElement | HTMLCanvasElement
+const dims = (img: Img): [number, number] => (img instanceof HTMLImageElement ? [img.naturalWidth, img.naturalHeight] : [img.width, img.height])
+
+/** Cover-fits the whole image, or a zoomed part of it (crop in fractions), into a box. */
+function coverCrop(ctx: Ctx, img: Img, crop: { x: number, y: number, w: number, h: number } | undefined, x: number, y: number, w: number, h: number) {
+  const [nw, nh] = dims(img)
+  const c = crop ? { x: clamp(crop.x, 0, 0.95), y: clamp(crop.y, 0, 0.95), w: clamp(crop.w, 0.05, 1), h: clamp(crop.h, 0.05, 1) } : { x: 0, y: 0, w: 1, h: 1 }
+  const sw = Math.min(c.w, 1 - c.x) * nw
+  const sh = Math.min(c.h, 1 - c.y) * nh
+  const k = Math.max(w / sw, h / sh)
+  const dw = sw * k
+  const dh = sh * k
+  ctx.drawImage(img, c.x * nw, c.y * nh, sw, sh, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh)
+}
+
+/** Black-and-white copies, made once per image. */
+const monoCache = new WeakMap<object, HTMLCanvasElement>()
+function monoOf(img: Img): HTMLCanvasElement {
+  const hit = monoCache.get(img)
+  if (hit) return hit
+  const [w, h] = dims(img)
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  const x = c.getContext('2d', { willReadFrequently: true })!
+  x.drawImage(img, 0, 0)
+  const d = x.getImageData(0, 0, w, h)
+  for (let i = 0; i < d.data.length; i += 4) {
+    const v = d.data[i]! * 0.299 + d.data[i + 1]! * 0.587 + d.data[i + 2]! * 0.114
+    // A touch of contrast, like an editorial black-and-white print.
+    const y = clamp((v - 128) * 1.12 + 128, 0, 255)
+    d.data[i] = d.data[i + 1] = d.data[i + 2] = y
+  }
+  x.putImageData(d, 0, 0)
+  monoCache.set(img, c)
+  return c
+}
+
+/** A cutout with a white sticker outline, at the drawn size. */
+const outlineCache = new WeakMap<object, Map<string, HTMLCanvasElement>>()
+function outlinedOf(img: Img, w: number, h: number, pad: number): HTMLCanvasElement {
+  const key = `${w}x${h}x${pad}`
+  const m = outlineCache.get(img) ?? new Map<string, HTMLCanvasElement>()
+  outlineCache.set(img, m)
+  const hit = m.get(key)
+  if (hit) return hit
+  const c = document.createElement('canvas')
+  c.width = w + pad * 2
+  c.height = h + pad * 2
+  const x = c.getContext('2d')!
+  for (let a = 0; a < 360; a += 20) {
+    const t = a * Math.PI / 180
+    x.drawImage(img, pad + Math.cos(t) * pad, pad + Math.sin(t) * pad, w, h)
+  }
+  x.globalCompositeOperation = 'source-in'
+  x.fillStyle = '#ffffff'
+  x.fillRect(0, 0, c.width, c.height)
+  x.globalCompositeOperation = 'source-over'
+  x.drawImage(img, pad, pad, w, h)
+  m.set(key, c)
+  return c
+}
+
+/** A huge display word, centred on x, y, that may bleed off the canvas. size is its height as a fraction of the shorter side. */
+function bigWord(ctx: Ctx, bw: NonNullable<Composition['bigWords']>[number], W: number, H: number, short: number, pal: Palette) {
+  const script = bw.font === 'script'
+  const px = clamp(bw.size, 0.06, 0.7) * short / (script ? 0.6 : 0.74)
+  const text = script ? bw.text : headlineInCase(bw.text, HEAD_CASE, false)
+  ctx.save()
+  ctx.translate(bw.x * W, bw.y * H)
+  ctx.rotate(clamp(bw.rotate, -90, 90) * Math.PI / 180)
+  ctx.font = script ? `400 ${px}px ${SCRIPT}` : `${HEAD_W} ${px}px ${HEAD}`
+  if (!script) setTracking(ctx, HEAD_TR * px)
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  const color = pal[bw.color] ?? pal.accent
+  if (bw.outline) {
+    ctx.strokeStyle = color
+    ctx.lineWidth = Math.max(2, px * 0.025)
+    ctx.strokeText(text, 0, 0)
+  }
+  else {
+    ctx.fillStyle = color
+    ctx.fillText(text, 0, 0)
+  }
+  setTracking(ctx, 0)
+  ctx.restore()
 }
 
 function cover(ctx: Ctx, img: HTMLImageElement, x: number, y: number, w: number, h: number) {
@@ -727,6 +820,30 @@ function sticker(ctx: Ctx, st: Composition['stickers'][number], W: number, H: nu
   let tw = size * 0.68
   let th = size * 0.5
   switch (st.kind) {
+    case 'arrow': {
+      // A hand-drawn arrow pointing right (rotate to aim it), with an optional note at its tail.
+      const w = size
+      ctx.lineWidth = Math.max(2, 3 * S)
+      ctx.lineCap = 'round'
+      ctx.lineJoin = 'round'
+      ctx.beginPath()
+      ctx.moveTo(-w / 2, w * 0.08)
+      ctx.bezierCurveTo(-w * 0.2, -w * 0.25, w * 0.15, w * 0.22, w / 2, -w * 0.05)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.moveTo(w / 2 - w * 0.14, -w * 0.12)
+      ctx.lineTo(w / 2, -w * 0.05)
+      ctx.lineTo(w / 2 - w * 0.1, w * 0.07)
+      ctx.stroke()
+      if (st.text.trim()) {
+        ctx.font = `400 ${w * 0.16}px ${SCRIPT}`
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'top'
+        ctx.fillText(st.text.trim(), -w / 2, w * 0.14, w)
+      }
+      ctx.restore()
+      return
+    }
     case 'pill': {
       // A small rounded tag sized to its text, like a label on packaging.
       const text = st.text.trim()
@@ -852,44 +969,59 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
   }
 
   let photoRect: Rect | null = null
+  /** Every photo's drawn area, so text over any of them gets a backing. */
+  const photoRects: Rect[] = []
   // No photo: the shape is filled with the illustration instead, like a window onto it.
   const fill = photo ?? (input.illustration ? input.illustration : null)
-  if (comp.photo && photo && input.photoCutout) {
-    // A cutout stands free: fitted whole inside its box, on the box's bottom edge, with a soft contact shadow.
-    const box = panelPx(comp.photo)
-    // A box that runs off the bottom edge makes the product fill its width and bleed off the bottom, poster style.
-    const bleeds = comp.photo.y + comp.photo.h >= 0.97
-    const k = bleeds ? Math.max(box.w / photo.naturalWidth, Math.min(box.w / photo.naturalWidth, box.h / photo.naturalHeight) * 1.0) : Math.min(box.w / photo.naturalWidth, box.h / photo.naturalHeight)
-    const w = photo.naturalWidth * k
-    const h = photo.naturalHeight * k
+
+  type Look = { mono?: boolean, outline?: boolean, crop?: { x: number, y: number, w: number, h: number } }
+  type Spec = { x: number, y: number, w: number, h: number, shape: string, rotate: number } & Look
+
+  /** A cutout stands free: fitted whole in its box, on the box's bottom edge, with a soft contact shadow. */
+  const drawCutout = (spec: Spec, src: Img): Rect => {
+    const img: Img = spec.mono ? monoOf(src) : src
+    const box = panelPx(spec)
+    const [iw, ih] = dims(img)
+    // A box that runs off the bottom edge makes the subject fill its width and bleed off the bottom, poster style.
+    const bleeds = spec.y + spec.h >= 0.97
+    const k = bleeds ? box.w / iw : Math.min(box.w / iw, box.h / ih)
+    const w = iw * k
+    const h = ih * k
     const x = box.x + (box.w - w) / 2
     const y = bleeds ? box.y : box.y + box.h - h
-    photoRect = { x, y, w, h: Math.min(h, H - y) }
     ctx.save()
     ctx.translate(x + w / 2, y + h / 2)
-    ctx.rotate(clamp(comp.photo.rotate, -15, 15) * Math.PI / 180)
+    ctx.rotate(clamp(spec.rotate, -20, 20) * Math.PI / 180)
     ctx.shadowColor = 'rgba(0,0,0,.25)'
     ctx.shadowBlur = 40 * S
     ctx.shadowOffsetY = 18 * S
-    ctx.drawImage(photo, -w / 2, -h / 2, w, h)
+    if (spec.outline) {
+      // Sticker look: a white outline around the subject.
+      const pad = Math.max(4, Math.round(Math.min(w, h) * 0.025))
+      const o = outlinedOf(img, Math.round(w), Math.round(h), pad)
+      ctx.drawImage(o, -w / 2 - pad, -h / 2 - pad, w + pad * 2, h + pad * 2)
+    }
+    else ctx.drawImage(img, -w / 2, -h / 2, w, h)
     ctx.restore()
+    return { x, y, w, h: Math.min(h, H - y) }
   }
-  else if (comp.photo && fill) {
-    // The photo may bleed off the edges, like a product shot cropped by the frame.
-    const r = panelPx(comp.photo)
-    photoRect = r
+
+  /** A framed photo: cropped to its shape; a zoomed crop when crop is given. */
+  const drawFramed = (spec: Spec, src: Img): Rect => {
+    const img: Img = spec.mono ? monoOf(src) : src
+    const r = panelPx(spec)
     ctx.save()
     ctx.translate(r.x + r.w / 2, r.y + r.h / 2)
-    ctx.rotate(clamp(comp.photo.rotate, -15, 15) * Math.PI / 180)
+    ctx.rotate(clamp(spec.rotate, -20, 20) * Math.PI / 180)
     const x = -r.w / 2
     const y = -r.h / 2
     // Flat look: only a tilted or polaroid photo gets a soft shadow.
-    const lifted = comp.photo.shape === 'polaroid' || Math.abs(comp.photo.rotate) > 1
+    const lifted = spec.shape === 'polaroid' || Math.abs(spec.rotate) > 1
     ctx.shadowColor = lifted ? 'rgba(0,0,0,.22)' : 'transparent'
     ctx.shadowBlur = 24 * S
     ctx.shadowOffsetY = 8 * S
     ctx.beginPath()
-    switch (comp.photo.shape) {
+    switch (spec.shape) {
       case 'circle': { const d = Math.min(r.w, r.h); ctx.arc(0, 0, d / 2, 0, Math.PI * 2); break }
       case 'arch': {
         const rad = r.w / 2
@@ -917,24 +1049,46 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
     ctx.fill()
     ctx.shadowColor = 'transparent'
     ctx.clip()
-    const pb = comp.photo.shape === 'polaroid' ? Math.min(r.w, r.h) * 0.05 : 0
-    if (comp.photo.shape === 'circle') { const d = Math.min(r.w, r.h); cover(ctx, fill, -d / 2, -d / 2, d, d) }
-    else cover(ctx, fill, x + pb, y + pb, r.w - 2 * pb, r.h - pb * (pb ? 4 : 0))
+    const pb = spec.shape === 'polaroid' ? Math.min(r.w, r.h) * 0.05 : 0
+    if (spec.shape === 'circle') { const d = Math.min(r.w, r.h); coverCrop(ctx, img, spec.crop, -d / 2, -d / 2, d, d) }
+    else coverCrop(ctx, img, spec.crop, x + pb, y + pb, r.w - 2 * pb, r.h - pb * (pb ? 4 : 0))
     ctx.restore()
+    return r
   }
 
-  for (const st of comp.stickers.slice(0, 2)) if (st.text.trim()) sticker(ctx, st, W, H, S, pal)
+  // Huge words behind the photos (type behind the subject).
+  for (const bw of (comp.bigWords ?? []).slice(0, 2)) if (bw.layer === 'behind' && bw.text.trim()) bigWord(ctx, bw, W, H, short, pal)
+
+  // More photos (collage, grid, polaroids, insets), under the hero.
+  for (const p of (comp.photos ?? []).slice(0, 5)) {
+    const src = input.photos?.[p.index]
+    if (!src?.img?.naturalWidth) continue
+    // Shape "cutout" uses the cut-out subject when that photo has one; any other shape frames the full photo.
+    photoRects.push(src.cutout && (p.shape as string) === 'cutout' ? drawCutout(p, src.cutout) : drawFramed(p, src.img))
+  }
+
+  // A polaroid or a zoomed crop of the hero frames the full photo, even when its cutout is on.
+  const framedHero = comp.photo && (comp.photo.shape === 'polaroid' || comp.photo.crop)
+  const heroFull = input.photoCutout ? input.photos?.find(p => p.cutout === photo)?.img ?? photo : photo
+  if (comp.photo && photo && input.photoCutout && !framedHero) photoRect = drawCutout(comp.photo, photo)
+  else if (comp.photo && heroFull && framedHero) photoRect = drawFramed(comp.photo, heroFull)
+  else if (comp.photo && fill) photoRect = drawFramed({ ...comp.photo, mono: photo ? comp.photo.mono : false }, fill)
+  if (photoRect) photoRects.push(photoRect)
+
+  for (const bw of (comp.bigWords ?? []).slice(0, 2)) if (bw.layer === 'front' && bw.text.trim()) bigWord(ctx, bw, W, H, short, pal)
+
+  for (const st of comp.stickers.slice(0, 4)) if (st.text.trim() || st.kind === 'arrow') sticker(ctx, st, W, H, S, pal)
 
   /** The colour behind a point: a panel, the photo, or the background. */
   const behind = (x: number, y: number) => {
     for (let i = panels.length - 1; i >= 0; i--) if (inside(x, y, panels[i]!.r) && panels[i]!.opacity > 0.6) return { color: panels[i]!.color, photo: false }
-    if (photoRect && inside(x, y, photoRect)) return { color: '#000000', photo: true }
+    if (photoRects.some(r => inside(x, y, r))) return { color: '#000000', photo: true }
     return { color: pal.bg, photo: false }
   }
   const inkOn = (bg: string) => (contrast(pal.ink, bg) >= 4.5 ? pal.ink : contrast(pal.bg, bg) >= 4.5 ? pal.bg : textOn(bg))
   /** Text that lands on the photo gets a soft backing so it stays readable. */
   const backing = (r: Rect) => {
-    if (!photoRect || !overlaps(r, photoRect) || panels.some(p => p.opacity > 0.6 && inside(r.x + r.w / 2, r.y + r.h / 2, p.r))) return
+    if (!photoRects.some(pr => overlaps(r, pr)) || panels.some(p => p.opacity > 0.6 && inside(r.x + r.w / 2, r.y + r.h / 2, p.r))) return
     const p = 18 * S
     ctx.globalAlpha = 0.88
     rrect(ctx, r.x - p, r.y - p, r.w + 2 * p, r.h + 2 * p, 16 * S)
@@ -1193,6 +1347,7 @@ export async function loadCanvasFonts() {
     await Promise.all([
       ...Object.values(TYPEFACES).map(t => document.fonts.load(`${t.weight} 80px "${t.family}"`)),
       document.fonts.load(`400 30px ${BODY}`),
+      document.fonts.load(`400 80px ${SCRIPT}`),
       document.fonts.load(`600 30px ${BODY}`),
     ])
   }

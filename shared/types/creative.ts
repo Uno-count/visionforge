@@ -97,7 +97,7 @@ export type TemplateKey = typeof layoutKeys[number]
 export type LayoutKey = TemplateKey | `design-${number}`
 export const aspectKeys = ['square', 'tall', 'wide'] as const
 export type AspectKey = typeof aspectKeys[number]
-export const stickerKinds = ['pill', 'badge', 'starburst', 'tag', 'ribbon', 'stamp'] as const
+export const stickerKinds = ['pill', 'arrow', 'badge', 'starburst', 'tag', 'ribbon', 'stamp'] as const
 export const swatchKeys = ['accent', 'ink', 'bg'] as const
 
 /** A box in fractions of the canvas: 0,0 is top-left, 1,1 is bottom-right. */
@@ -108,6 +108,12 @@ const box = {
   h: z.number().describe('Height, 0 to 1 of canvas height.'),
 }
 const align = z.enum(['left', 'center', 'right'])
+/** How a photo is treated: black and white, a sticker outline around a cutout, or a zoomed crop. */
+const photoLook = {
+  mono: z.boolean().optional(),
+  outline: z.boolean().optional(),
+  crop: z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() }).optional(),
+}
 export const compositionSchema = z.object({
   aspect: z.enum(aspectKeys),
   dim: z.number().describe('0 to 0.85: how much to fade the illustration behind the copy (0 = full strength).'),
@@ -115,7 +121,28 @@ export const compositionSchema = z.object({
     ...box,
     shape: z.enum(['rect', 'rounded', 'circle', 'arch', 'polaroid']),
     rotate: z.number().describe('Degrees, -12 to 12. 0 for none.'),
+    ...photoLook,
   }).nullable().describe('Where the hero photo goes, or null for no photo.'),
+  /** More photos for collages, grids, polaroid recaps and small inset crops, drawn under the hero. */
+  photos: z.array(z.object({
+    index: z.number().int().min(0).max(5),
+    ...box,
+    shape: z.enum(['rect', 'rounded', 'circle', 'arch', 'polaroid', 'cutout']),
+    rotate: z.number(),
+    ...photoLook,
+  })).max(5).optional(),
+  /** Huge display words that may bleed off the canvas or sit behind the subject. */
+  bigWords: z.array(z.object({
+    text: z.string().max(24),
+    x: z.number(),
+    y: z.number(),
+    size: z.number(),
+    rotate: z.number(),
+    color: z.enum(swatchKeys),
+    layer: z.enum(['behind', 'front']),
+    font: z.enum(['headline', 'script']),
+    outline: z.boolean().optional(),
+  })).max(2).optional(),
   headline: z.object({ ...box, align, upper: z.boolean() }),
   subline: z.object({ ...box, align }).nullable(),
   cta: z.object({ x: z.number(), y: z.number(), align }).describe('Anchor point of the button: x is its left, centre or right edge per align; y is its top.'),
