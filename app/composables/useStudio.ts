@@ -494,6 +494,13 @@ export const useStudio = createGlobalState(() => {
     }
     loading.value = true
     try {
+      // A picked look built on a free-standing subject needs a cutout: make one for the first photo if none is on.
+      const wantsCut = !!pickedOwn.value || !!inspirationByKey(inspiration.value)?.needs.cutout
+      const first = photos.value.find(p => p.img.naturalWidth)
+      if (wantsCut && first && !photos.value.some(p => p.cutoutOn)) {
+        status.value = 'Cutting out the subject for this look…'
+        await toggleCutout(first.id, true)
+      }
       const body = await requestBody()
       status.value = body.images.length ? 'Reading your photos and writing the creative…' : 'Writing the creative…'
 
