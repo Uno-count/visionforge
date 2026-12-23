@@ -934,12 +934,130 @@ function sticker(ctx: Ctx, st: Composition['stickers'][number], W: number, H: nu
 }
 
 /** Draws Claude's own composition. Text is shrunk into its box, pushed apart if boxes collide, and coloured for what is behind it. */
+/** Echo type: one word repeated in oversized rows across the canvas, alternating filled and outlined. */
+function echoType(ctx: Ctx, e: NonNullable<Composition['echo']>, W: number, H: number, short: number, pal: Palette) {
+  const text = headlineInCase(e.text, HEAD_CASE, false).trim()
+  if (!text) return
+  const rows = Math.round(clamp(e.rows, 1, 6))
+  // The rows together take at most about 60% of the canvas height, so the headline keeps clear space.
+  const px = Math.min(clamp(e.size, 0.06, 0.4) * short / 0.74, (H * 0.6) / rows / 0.9)
+  const lh = px * 0.9
+  const color = pal[e.color] ?? pal.accent
+  ctx.save()
+  ctx.translate(W / 2, clamp(e.y, -0.2, 1.2) * H)
+  ctx.rotate(clamp(e.rotate ?? 0, -90, 90) * Math.PI / 180)
+  ctx.font = `${HEAD_W} ${px}px ${HEAD}`
+  setTracking(ctx, HEAD_TR * px)
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  // Repeat the word so each row runs past both edges, offsetting every other row by half a word.
+  const unit = `${text}  `
+  const uw = ctx.measureText(unit).width || 1
+  const reach = Math.hypot(W, H) * 1.1
+  const line = unit.repeat(Math.ceil(reach / uw) + 2)
+  ctx.lineWidth = Math.max(2, px * 0.022)
+  ctx.strokeStyle = color
+  ctx.fillStyle = color
+  for (let i = 0; i < rows; i++) {
+    const y = (i - (rows - 1) / 2) * lh
+    const x = i % 2 ? uw / 2 : 0
+    const outline = e.style === 'outline' || (e.style !== 'solid' && i % 2 === 1)
+    if (outline) ctx.strokeText(line, x, y)
+    else ctx.fillText(line, x, y)
+  }
+  setTracking(ctx, 0)
+  ctx.restore()
+}
+
+/** Small graphic details. x, y is the centre; size is a fraction of the shorter side. */
+function accent(ctx: Ctx, a: NonNullable<Composition['accents']>[number], W: number, H: number, short: number, pal: Palette) {
+  const color = pal[a.color] ?? pal.ink
+  const s = clamp(a.size, 0.01, 0.3) * short
+  const lw = Math.max(1.5, short * 0.003)
+  ctx.save()
+  ctx.strokeStyle = color
+  ctx.fillStyle = color
+  ctx.lineWidth = lw
+  ctx.lineCap = 'round'
+  if (a.kind === 'crop-marks') {
+    // Four corner marks, inset from the canvas edges by x (of the width) and y (of the height).
+    const ix = clamp(a.x, 0.02, 0.2) * W
+    const iy = clamp(a.y, 0.02, 0.2) * H
+    const corners: [number, number, number, number][] = [[ix, iy, 1, 1], [W - ix, iy, -1, 1], [ix, H - iy, 1, -1], [W - ix, H - iy, -1, -1]]
+    ctx.beginPath()
+    for (const [x, y, dx, dy] of corners) {
+      ctx.moveTo(x, y + dy * s)
+      ctx.lineTo(x, y)
+      ctx.lineTo(x + dx * s, y)
+    }
+    ctx.stroke()
+    ctx.restore()
+    return
+  }
+  ctx.translate(a.x * W, a.y * H)
+  ctx.rotate(clamp(a.rotate ?? 0, -180, 180) * Math.PI / 180)
+  ctx.beginPath()
+  switch (a.kind) {
+    case 'crosshair':
+      ctx.arc(0, 0, s * 0.32, 0, Math.PI * 2)
+      ctx.moveTo(-s / 2, 0); ctx.lineTo(s / 2, 0)
+      ctx.moveTo(0, -s / 2); ctx.lineTo(0, s / 2)
+      ctx.stroke()
+      break
+    case 'plus':
+      ctx.lineWidth = lw * 1.6
+      ctx.moveTo(-s / 2, 0); ctx.lineTo(s / 2, 0)
+      ctx.moveTo(0, -s / 2); ctx.lineTo(0, s / 2)
+      ctx.stroke()
+      break
+    case 'ring':
+      ctx.arc(0, 0, s / 2, 0, Math.PI * 2)
+      ctx.stroke()
+      break
+    case 'line':
+      ctx.moveTo(-s / 2, 0); ctx.lineTo(s / 2, 0)
+      ctx.stroke()
+      break
+    case 'dot-grid': {
+      const n = 5
+      const r = Math.max(1.2, s * 0.025)
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        ctx.moveTo((i / (n - 1) - 0.5) * s + r, (j / (n - 1) - 0.5) * s)
+        ctx.arc((i / (n - 1) - 0.5) * s, (j / (n - 1) - 0.5) * s, r, 0, Math.PI * 2)
+      }
+      ctx.fill()
+      break
+    }
+    case 'droplet':
+      ctx.moveTo(0, -s / 2)
+      ctx.bezierCurveTo(s * 0.32, -s * 0.1, s * 0.34, s * 0.12, s * 0.3, s * 0.2)
+      ctx.arc(0, s * 0.2, s * 0.3, 0, Math.PI)
+      ctx.bezierCurveTo(-s * 0.34, s * 0.12, -s * 0.32, -s * 0.1, 0, -s / 2)
+      ctx.fill()
+      break
+    case 'sparkle': {
+      const r = s / 2
+      const k = r * 0.18
+      ctx.moveTo(0, -r)
+      ctx.quadraticCurveTo(k, -k, r, 0)
+      ctx.quadraticCurveTo(k, k, 0, r)
+      ctx.quadraticCurveTo(-k, k, -r, 0)
+      ctx.quadraticCurveTo(-k, -k, 0, -r)
+      ctx.fill()
+      break
+    }
+  }
+  ctx.restore()
+}
+
 function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, comp: Composition, input: RenderInput, photo: HTMLImageElement | null) {
   const m = 0.04
+  // Stories and Reels (9:16) cover the top and bottom 12% with the app's own UI, so text stays out of it.
+  const safe = H / W > 1.7 ? 0.12 : m
   const px = (b: { x: number, y: number, w: number, h: number }): Rect => {
     const x = clamp(b.x, m, 1 - m - 0.05)
-    const y = clamp(b.y, m, 1 - m - 0.05)
-    return { x: x * W, y: y * H, w: clamp(b.w, 0.05, 1 - m - x) * W, h: clamp(b.h, 0.04, 1 - m - y) * H }
+    const y = clamp(b.y, safe, 1 - safe - 0.05)
+    return { x: x * W, y: y * H, w: clamp(b.w, 0.05, 1 - m - x) * W, h: clamp(b.h, 0.04, 1 - safe - y) * H }
   }
   const short = Math.min(W, H)
   /** Panels may bleed off the edges and be thin rules. */
@@ -959,14 +1077,28 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
     ctx.globalAlpha = 1
   }
 
-  const panels = comp.panels.slice(0, 3).map(p => ({ r: panelPx(p), color: pal[p.color] ?? pal.accent, opacity: clamp(p.opacity, 0.1, 1), radius: clamp(p.radius, 0, 0.2) * short }))
+  const panels = comp.panels.slice(0, 3).map((p) => {
+    // A panel with points is a polygon (diagonal colour blocks); its points may run off the canvas.
+    const pts = p.points && p.points.length >= 6 ? p.points.slice(0, p.points.length - (p.points.length % 2)) : null
+    let path: Path2D | null = null
+    if (pts) {
+      path = new Path2D()
+      for (let i = 0; i < pts.length; i += 2) path[i ? 'lineTo' : 'moveTo'](clamp(pts[i]!, -0.5, 1.5) * W, clamp(pts[i + 1]!, -0.5, 1.5) * H)
+      path.closePath()
+    }
+    return { r: panelPx(p), path, color: pal[p.color] ?? pal.accent, opacity: clamp(p.opacity, 0.1, 1), radius: clamp(p.radius, 0, 0.2) * short }
+  })
   for (const p of panels) {
     ctx.globalAlpha = p.opacity
-    rrect(ctx, p.r.x, p.r.y, p.r.w, p.r.h, p.radius)
     ctx.fillStyle = p.color
-    ctx.fill()
+    if (p.path) ctx.fill(p.path)
+    else {
+      rrect(ctx, p.r.x, p.r.y, p.r.w, p.r.h, p.radius)
+      ctx.fill()
+    }
     ctx.globalAlpha = 1
   }
+  const inPanel = (x: number, y: number, p: typeof panels[number]) => (p.path ? ctx.isPointInPath(p.path, x, y) : inside(x, y, p.r))
 
   let photoRect: Rect | null = null
   /** Every photo's drawn area, so text over any of them gets a backing. */
@@ -1056,8 +1188,10 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
     return r
   }
 
-  // Huge words behind the photos (type behind the subject).
+  // Behind the photos: echo type, huge words and accents marked "behind" (type behind the subject).
+  if (comp.echo && comp.echo.layer !== 'front') echoType(ctx, comp.echo, W, H, short, pal)
   for (const bw of (comp.bigWords ?? []).slice(0, 2)) if (bw.layer === 'behind' && bw.text.trim()) bigWord(ctx, bw, W, H, short, pal)
+  for (const a of (comp.accents ?? []).slice(0, 8)) if (a.layer === 'behind') accent(ctx, a, W, H, short, pal)
 
   // More photos (collage, grid, polaroids, insets), under the hero.
   for (const p of (comp.photos ?? []).slice(0, 5)) {
@@ -1075,20 +1209,22 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
   else if (comp.photo && fill) photoRect = drawFramed({ ...comp.photo, mono: photo ? comp.photo.mono : false }, fill)
   if (photoRect) photoRects.push(photoRect)
 
+  if (comp.echo && comp.echo.layer === 'front') echoType(ctx, comp.echo, W, H, short, pal)
   for (const bw of (comp.bigWords ?? []).slice(0, 2)) if (bw.layer === 'front' && bw.text.trim()) bigWord(ctx, bw, W, H, short, pal)
+  for (const a of (comp.accents ?? []).slice(0, 8)) if (a.layer !== 'behind') accent(ctx, a, W, H, short, pal)
 
   for (const st of comp.stickers.slice(0, 4)) if (st.text.trim() || st.kind === 'arrow') sticker(ctx, st, W, H, S, pal)
 
   /** The colour behind a point: a panel, the photo, or the background. */
   const behind = (x: number, y: number) => {
-    for (let i = panels.length - 1; i >= 0; i--) if (inside(x, y, panels[i]!.r) && panels[i]!.opacity > 0.6) return { color: panels[i]!.color, photo: false }
+    for (let i = panels.length - 1; i >= 0; i--) if (inPanel(x, y, panels[i]!) && panels[i]!.opacity > 0.6) return { color: panels[i]!.color, photo: false }
     if (photoRects.some(r => inside(x, y, r))) return { color: '#000000', photo: true }
     return { color: pal.bg, photo: false }
   }
   const inkOn = (bg: string) => (contrast(pal.ink, bg) >= 4.5 ? pal.ink : contrast(pal.bg, bg) >= 4.5 ? pal.bg : textOn(bg))
   /** Text that lands on the photo gets a soft backing so it stays readable. */
   const backing = (r: Rect) => {
-    if (!photoRects.some(pr => overlaps(r, pr)) || panels.some(p => p.opacity > 0.6 && inside(r.x + r.w / 2, r.y + r.h / 2, p.r))) return
+    if (!photoRects.some(pr => overlaps(r, pr)) || panels.some(p => p.opacity > 0.6 && inPanel(r.x + r.w / 2, r.y + r.h / 2, p))) return
     const p = 18 * S
     ctx.globalAlpha = 0.88
     rrect(ctx, r.x - p, r.y - p, r.w + 2 * p, r.h + 2 * p, 16 * S)
@@ -1103,7 +1239,7 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
   const mark = brandMark(ctx, name, S, comp.brand.size ? clamp(comp.brand.size, 0.015, 0.08) * short : undefined)
   const ax = clamp(comp.brand.x, m, 1 - m) * W
   const bx = clamp(comp.brand.align === 'right' ? ax - mark.w : comp.brand.align === 'center' ? ax - mark.w / 2 : ax, m * W, Math.max(m * W, W - m * W - mark.w))
-  const by = clamp(comp.brand.y, m, 1 - m) * H
+  const by = clamp(comp.brand.y * H, safe * H, H - safe * H - mark.h)
   const markRect: Rect = { x: bx, y: by, w: mark.w, h: mark.h }
 
   // Headline: as big as its box allows.
@@ -1115,7 +1251,7 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
   }
   /** Text beside the photo stays beside it, instead of running onto it with a backing. */
   const besidePhoto = (r: Rect) => {
-    if (!photoRect || !overlaps(r, photoRect) || panels.some(p => p.opacity > 0.6 && inside(r.x + r.w / 2, r.y + r.h / 2, p.r))) return
+    if (!photoRect || !overlaps(r, photoRect) || panels.some(p => p.opacity > 0.6 && inPanel(r.x + r.w / 2, r.y + r.h / 2, p))) return
     const gapX = 0.03 * W
     if (r.x < photoRect.x && photoRect.x - gapX - r.x >= r.w * 0.45) r.w = photoRect.x - gapX - r.x
     else if (r.x + r.w > photoRect.x + photoRect.w && r.x + r.w - (photoRect.x + photoRect.w + gapX) >= r.w * 0.45) {
@@ -1155,10 +1291,10 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
     const ax = clamp(comp.cta.x, m, 1 - m) * W
     let bx = comp.cta.align === 'right' ? ax - btn.w : comp.cta.align === 'center' ? ax - btn.w / 2 : ax
     bx = clamp(bx, m * W, W - m * W - btn.w)
-    let by = clamp(comp.cta.y, m, 1 - m) * H
+    let by = clamp(comp.cta.y, safe, 1 - safe) * H
     const r0: Rect = { x: bx, y: by, w: btn.w, h: btn.h }
     for (const t of [headUsed, subRect]) if (t && overlaps(r0, { ...t, h: t.h + gap })) by = Math.max(by, t.y + t.h + gap)
-    by = Math.min(by, H - m * H - btn.h)
+    by = Math.min(by, H - safe * H - btn.h)
     btnRect = { x: bx, y: by, w: btn.w, h: btn.h }
   }
 

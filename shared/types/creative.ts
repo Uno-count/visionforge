@@ -101,6 +101,7 @@ export const aspectKeys = ['square', 'tall', 'wide'] as const
 export type AspectKey = typeof aspectKeys[number]
 export const stickerKinds = ['pill', 'arrow', 'badge', 'starburst', 'tag', 'ribbon', 'stamp'] as const
 export const swatchKeys = ['accent', 'ink', 'bg'] as const
+export const accentKinds = ['crop-marks', 'crosshair', 'plus', 'dot-grid', 'droplet', 'sparkle', 'ring', 'line'] as const
 
 /** A box in fractions of the canvas: 0,0 is top-left, 1,1 is bottom-right. */
 const box = {
@@ -145,6 +146,27 @@ export const compositionSchema = z.object({
     font: z.enum(['headline', 'script']),
     outline: z.boolean().optional(),
   })).max(2).optional(),
+  /** Echo type: one word repeated in oversized rows (filled and outlined), usually behind the subject. */
+  echo: z.object({
+    text: z.string().max(24),
+    rows: z.number(),
+    y: z.number(),
+    size: z.number(),
+    rotate: z.number().optional(),
+    color: z.enum(swatchKeys),
+    style: z.enum(['solid', 'outline', 'alternate']).optional(),
+    layer: z.enum(['behind', 'front']).optional(),
+  }).nullable().optional(),
+  /** Small graphic details: crop marks, crosshairs, dot grids, droplets, sparkles. */
+  accents: z.array(z.object({
+    kind: z.enum(accentKinds),
+    x: z.number(),
+    y: z.number(),
+    size: z.number(),
+    rotate: z.number().optional(),
+    color: z.enum(swatchKeys),
+    layer: z.enum(['behind', 'front']).optional(),
+  })).max(8).optional(),
   headline: z.object({ ...box, align, upper: z.boolean() }),
   subline: z.object({ ...box, align }).nullable(),
   cta: z.object({ x: z.number(), y: z.number(), align }).describe('Anchor point of the button: x is its left, centre or right edge per align; y is its top.'),
@@ -154,6 +176,7 @@ export const compositionSchema = z.object({
     color: z.enum(swatchKeys),
     radius: z.number().describe('Corner radius as a fraction of the shorter canvas side, 0 to 0.2.'),
     opacity: z.number().describe('0.1 to 1.'),
+    points: z.array(z.number()).max(12).optional(),
   })).describe('0 to 3 solid shapes for colour blocking or behind text.'),
   stickers: z.array(z.object({
     kind: z.enum(stickerKinds),
