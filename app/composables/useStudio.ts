@@ -169,7 +169,39 @@ export const useStudio = createGlobalState(() => {
   /** Live trend research: Claude searches the web before writing (paid per search). */
   const webSearch = useLocalStorage('visionforge:web-search', false)
   /** The look picked in the inspiration gallery, or null to let Claude decide. */
-  const inspiration = useLocalStorage<string | null>('visionforge:inspiration', null, { serializer: StorageSerializers.object })
+  const inspiration = useLocalStorage<string | null>('visionforge:inspiration', null, { serializer: StorageSerializers.object, initOnMounted: true })
+  /** The client's own inspiration designs (uploaded posters or screenshots), kept in this browser. Picked as "mine:<id>". */
+  const myInspirations = useLocalStorage<{ id: string, src: string }[]>('visionforge:my-inspirations:v1', [], { initOnMounted: true })
+  const pickedOwn = computed(() => {
+    const id = inspiration.value?.startsWith('mine:') ? inspiration.value.slice(5) : null
+    return id ? myInspirations.value.find(m => m.id === id) ?? null : null
+  })
+  /** Adds uploaded designs to the gallery, downscaled so they stay light, and picks the last one. */
+  async function addInspirations(files: File[]) {
+    for (const file of files) {
+      if (myInspirations.value.length >= 8) break
+      const url = URL.createObjectURL(file)
+      try {
+        const img = new Image()
+        img.src = url
+        await img.decode()
+        const k = Math.min(1, 768 / Math.max(img.naturalWidth, img.naturalHeight))
+        const c = document.createElement('canvas')
+        c.width = Math.max(1, Math.round(img.naturalWidth * k))
+        c.height = Math.max(1, Math.round(img.naturalHeight * k))
+        c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+        const id = crypto.randomUUID().slice(0, 8)
+        myInspirations.value = [...myInspirations.value, { id, src: c.toDataURL('image/jpeg', 0.85) }]
+        inspiration.value = `mine:${id}`
+      }
+      catch { /* not an image the browser can read */ }
+      finally { URL.revokeObjectURL(url) }
+    }
+  }
+  function removeInspiration(id: string) {
+    myInspirations.value = myInspirations.value.filter(m => m.id !== id)
+    if (inspiration.value === `mine:${id}`) inspiration.value = null
+  }
   const activeSize = ref(form.value.sizes[0] ?? 'ig-square')
   const seed = ref(hashString(SAMPLE_CREATIVE.headline))
   const loading = ref(false)
@@ -280,6 +312,7 @@ export const useStudio = createGlobalState(() => {
       // The studio asks for one request line: offer, goal and button text are left for Claude to work out.
       context: { ...form.value, offer: '', goal: '', cta: '' },
       inspiration: inspirationByKey(inspiration.value)?.key ?? null,
+      inspirationImage: pickedOwn.value?.src ?? null,
       images,
       direction: { angle: angle.value, avoid: history.value.slice(-8) },
       cutouts: photos.value.filter(p => p.img.naturalWidth).flatMap((p, i) => (p.cutoutOn ? [i] : [])),
@@ -504,7 +537,7 @@ export const useStudio = createGlobalState(() => {
 
   return {
     logoImage,
-    inspiration, brandKit, brandKits, proposing, proposals, pickDirection, loadBrandKits, useBrandKit, newBrandKit, saveBrandKit, deleteBrandKit, proposeBrandKit,
+    inspiration, myInspirations, pickedOwn, addInspirations, removeInspiration, brandKit, brandKits, proposing, proposals, pickDirection, loadBrandKits, useBrandKit, newBrandKit, saveBrandKit, deleteBrandKit, proposeBrandKit,
     form, photos, heroIndex, heroPhoto, heroCutout, toggleCutout, creative, isSample, layout, backdrop, illustration, backgrounds, designs, originalPalette, angle, history, activeSize, seed,
     webSearch,
     loading, status, error, orderedSizes, maxPhotos: MAX_PHOTOS,

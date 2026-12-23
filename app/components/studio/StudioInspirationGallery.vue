@@ -1,9 +1,14 @@
 <script setup lang="ts">
-import { CheckIcon } from '@lucide/vue'
+import { CheckIcon, ImagePlusIcon, XIcon } from '@lucide/vue'
 import { watchDebounced } from '@vueuse/core'
 import type { Inspiration } from '#shared/utils/inspirations'
 
-const { inspiration, photos, brandKit, form } = useStudio()
+const { inspiration, photos, brandKit, form, myInspirations, pickedOwn, addInspirations, removeInspiration } = useStudio()
+const fileInput = ref<HTMLInputElement>()
+function onFiles(e: Event) {
+  const el = e.target as HTMLInputElement
+  if (el.files) addInspirations(Array.from(el.files)).finally(() => (el.value = ''))
+}
 const canvases = ref<Record<string, HTMLCanvasElement | null>>({})
 const SIZE = 540
 
@@ -80,9 +85,39 @@ function pick(key: string) {
         <span class="px-0.5 text-[13px] font-medium leading-tight">{{ item.name }}</span>
         <span class="px-0.5 text-[11px] leading-tight text-muted-foreground">{{ needsNote(item) || item.blurb }}</span>
       </button>
+      <ClientOnly>
+      <div
+        v-for="(m, i) in myInspirations" :key="m.id"
+        class="group relative grid gap-1.5 rounded-[14px] border-2 p-1.5 text-left transition"
+        :class="inspiration === `mine:${m.id}` ? 'border-brand' : 'border-transparent hover:border-input'"
+      >
+        <button type="button" class="grid gap-1.5 text-left" :aria-pressed="inspiration === `mine:${m.id}`" @click="pick(`mine:${m.id}`)">
+          <img :src="m.src" alt="" class="aspect-square w-full rounded-[10px] bg-muted object-cover">
+          <span class="px-0.5 text-[13px] font-medium leading-tight">Your inspiration {{ i + 1 }}</span>
+          <span class="px-0.5 text-[11px] leading-tight text-muted-foreground">Uploaded by you</span>
+        </button>
+        <span v-if="inspiration === `mine:${m.id}`" class="pointer-events-none absolute right-3 top-3 grid size-6 place-items-center rounded-full bg-brand text-brand-foreground"><CheckIcon class="size-4" /></span>
+        <button type="button" class="absolute left-3 top-3 grid size-6 place-items-center rounded-full bg-black/70 text-white opacity-80 hover:opacity-100" :aria-label="`Remove your inspiration ${i + 1}`" @click="removeInspiration(m.id)"><XIcon class="size-3.5" /></button>
+      </div>
+      <button
+        v-if="myInspirations.length < 8" type="button"
+        class="grid gap-1.5 rounded-[14px] border-2 border-transparent p-1.5 text-left"
+        aria-label="Upload your own inspiration"
+        @click="fileInput?.click()"
+      >
+        <span class="grid aspect-square w-full place-items-center rounded-[10px] border border-dashed text-muted-foreground transition hover:border-foreground hover:text-foreground">
+          <span class="grid justify-items-center gap-1.5 text-[12px]"><ImagePlusIcon class="size-6" />Upload your own</span>
+        </span>
+        <span class="px-0.5 text-[13px] font-medium leading-tight">Your inspiration</span>
+        <span class="px-0.5 text-[11px] leading-tight text-muted-foreground">A poster or screenshot you like</span>
+      </button>
+      </ClientOnly>
+      <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" multiple class="hidden" data-inspiration-upload @change="onFiles">
     </div>
     <p class="mt-2 text-[12px] text-muted-foreground">
-      {{ inspiration ? 'Claude builds the first design in this look and two variations, in your brand kit\'s colours and fonts. Tap it again to let Claude choose.' : 'Optional. Pick a look, or leave it and Claude chooses the best three for your request.' }}
+      <template v-if="pickedOwn">Claude follows the layout, layering and type of your design, in your brand kit's colours and fonts, and never copies its text, logos or people. Sending it adds about $0.003.<template v-if="brandKit?.system.references?.length"> Your pick leads; the kit's style references only set the mood.</template></template>
+      <template v-else-if="inspiration">Claude builds the first design in this look and two variations, in your brand kit's colours and fonts. Tap it again to let Claude choose.</template>
+      <template v-else>Optional. Pick a look or upload your own, or leave it and Claude chooses the best three for your request.</template>
     </p>
   </div>
 </template>
