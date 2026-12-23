@@ -118,6 +118,8 @@ const photoLook = {
   mono: z.boolean().optional(),
   outline: z.boolean().optional(),
   crop: z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() }).optional(),
+  /** A cutout sliced in two along a line, the top part lifted (and tilted) to open a gap that can hold text. */
+  slice: z.object({ at: z.number(), gap: z.number(), tilt: z.number().optional() }).optional(),
 }
 export const compositionSchema = z.object({
   aspect: z.enum(aspectKeys),

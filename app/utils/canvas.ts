@@ -182,6 +182,26 @@ function outlinedOf(img: Img, w: number, h: number, pad: number): HTMLCanvasElem
   return c
 }
 
+const sliceCache = new WeakMap<object, Map<string, { top: HTMLCanvasElement, bottom: HTMLCanvasElement }>>()
+/** A cutout scaled to w x h and cut in two at row cut. */
+function slicedOf(img: Img, w: number, h: number, cut: number) {
+  const key = `${w}x${h}x${cut}`
+  const m = sliceCache.get(img) ?? new Map<string, { top: HTMLCanvasElement, bottom: HTMLCanvasElement }>()
+  sliceCache.set(img, m)
+  const hit = m.get(key)
+  if (hit) return hit
+  const part = (ph: number, dy: number) => {
+    const c = document.createElement('canvas')
+    c.width = w
+    c.height = Math.max(1, ph)
+    c.getContext('2d')!.drawImage(img, 0, dy, w, h)
+    return c
+  }
+  const parts = { top: part(cut, 0), bottom: part(h - cut, -cut) }
+  m.set(key, parts)
+  return parts
+}
+
 /** A huge display word, centred on x, y, that may bleed off the canvas. size is its height as a fraction of the shorter side. */
 function bigWord(ctx: Ctx, bw: NonNullable<Composition['bigWords']>[number], W: number, H: number, short: number, pal: Palette) {
   const script = bw.font === 'script'
@@ -806,10 +826,17 @@ function fitInBox(ctx: Ctx, text: string, w: number, h: number, font: (s: number
   return { ...best, h: best.lines.length * best.size * lh }
 }
 
+/** A sticker's centre, moved in so the whole sticker stays on the canvas. */
+function stickerCentre(st: Composition['stickers'][number], W: number, H: number) {
+  const size = clamp(st.size, 0.1, 0.42) * W
+  const mx = size / 2 + 0.03 * W
+  const my = size * 0.3 + 0.03 * H
+  return { x: clamp(st.x * W, mx, W - mx), y: clamp(st.y * H, my, H - my) }
+}
+
 function sticker(ctx: Ctx, st: Composition['stickers'][number], W: number, H: number, S: number, pal: Palette) {
   const size = clamp(st.size, 0.1, 0.42) * W
-  const cx = clamp(st.x, 0.04, 0.96) * W
-  const cy = clamp(st.y, 0.04, 0.96) * H
+  const { x: cx, y: cy } = stickerCentre(st, W, H)
   const fill = pal[st.color] ?? pal.accent
   const on = textOn(fill)
   ctx.save()
@@ -851,6 +878,8 @@ function sticker(ctx: Ctx, st: Composition['stickers'][number], W: number, H: nu
       ctx.font = `600 ${fs}px ${BODY}`
       const w = Math.min(W * 0.6, ctx.measureText(text).width + fs * 1.6)
       const h = fs * 2.1
+      // Sized to its text, so pull it fully onto the canvas.
+      ctx.translate(clamp(cx, w / 2 + 0.03 * W, W - w / 2 - 0.03 * W) - cx, 0)
       ctx.beginPath()
       ctx.roundRect(-w / 2, -h / 2, w, h, h / 2)
       ctx.fill()
@@ -1077,7 +1106,10 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
     ctx.globalAlpha = 1
   }
 
-  const panels = comp.panels.slice(0, 3).map((p) => {
+  // A thin rule that would run through the headline is left out (a rule belongs beside or under text, not across it).
+  const headBox = px(comp.headline)
+  const inner = { x: headBox.x + headBox.w * 0.1, y: headBox.y + headBox.h * 0.2, w: headBox.w * 0.8, h: headBox.h * 0.6 }
+  const panels = comp.panels.slice(0, 3).filter(p => !((p.w < 0.012 || p.h < 0.012) && !p.points && overlaps(panelPx(p), inner))).map((p) => {
     // A panel with points is a polygon (diagonal colour blocks); its points may run off the canvas.
     const pts = p.points && p.points.length >= 6 ? p.points.slice(0, p.points.length - (p.points.length % 2)) : null
     let path: Path2D | null = null
@@ -1106,7 +1138,7 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
   // No photo: the shape is filled with the illustration instead, like a window onto it.
   const fill = photo ?? (input.illustration ? input.illustration : null)
 
-  type Look = { mono?: boolean, outline?: boolean, crop?: { x: number, y: number, w: number, h: number } }
+  type Look = { mono?: boolean, outline?: boolean, crop?: { x: number, y: number, w: number, h: number }, slice?: { at: number, gap: number, tilt?: number } }
   type Spec = { x: number, y: number, w: number, h: number, shape: string, rotate: number } & Look
 
   /** A cutout stands free: fitted whole in its box, on the box's bottom edge, with a soft contact shadow. */
@@ -1121,6 +1153,7 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
     const h = ih * k
     const x = box.x + (box.w - w) / 2
     const y = bleeds ? box.y : box.y + box.h - h
+    if (spec.slice) return drawSliced(spec, img, x, y, w, h)
     ctx.save()
     ctx.translate(x + w / 2, y + h / 2)
     ctx.rotate(clamp(spec.rotate, -20, 20) * Math.PI / 180)
@@ -1136,6 +1169,35 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
     else ctx.drawImage(img, -w / 2, -h / 2, w, h)
     ctx.restore()
     return { x, y, w, h: Math.min(h, H - y) }
+  }
+
+  /** The sliced look: one cutout cut along a line, the top part lifted and tilted, each part outlined at the same scale. */
+  const drawSliced = (spec: Spec, img: Img, x: number, y: number, w: number, h: number): Rect => {
+    const sl = spec.slice!
+    // at is where the cut lands on the canvas (0 to 1 of its height): the gap opens just above it.
+    const at = clamp((clamp(sl.at, 0, 1) * H - y) / h, 0.08, 0.85)
+    const gap = clamp(sl.gap, 0, 0.4) * H
+    const tilt = clamp(sl.tilt ?? -4, -15, 15) * Math.PI / 180
+    const [pw, ph, cut] = [Math.max(1, Math.round(w)), Math.max(1, Math.round(h)), Math.max(1, Math.round(h * at))]
+    const parts = slicedOf(img, pw, ph, cut)
+    const pad = spec.outline ? Math.max(4, Math.round(Math.min(w, h) * 0.02)) : 0
+    const put = (part: HTMLCanvasElement, cx: number, top: number, rot: number) => {
+      ctx.save()
+      ctx.translate(cx, top + part.height / 2)
+      ctx.rotate(rot)
+      ctx.shadowColor = 'rgba(0,0,0,.22)'
+      ctx.shadowBlur = 30 * S
+      ctx.shadowOffsetY = 12 * S
+      if (pad) ctx.drawImage(outlinedOf(part, part.width, part.height, pad), -part.width / 2 - pad, -part.height / 2 - pad, part.width + pad * 2, part.height + pad * 2)
+      else ctx.drawImage(part, -part.width / 2, -part.height / 2)
+      ctx.restore()
+    }
+    const rot = clamp(spec.rotate, -20, 20) * Math.PI / 180
+    put(parts.bottom, x + w / 2, y + cut, rot)
+    put(parts.top, x + w / 2 + gap * 0.15, y - gap, rot + tilt)
+    // Both parts count as photo for text backing; the gap between them stays free for text.
+    photoRects.push({ x, y: y - gap, w, h: cut })
+    return { x, y: y + cut, w, h: Math.min(h - cut, H - y - cut) }
   }
 
   /** A framed photo: cropped to its shape; a zoomed crop when crop is given. */
@@ -1211,9 +1273,6 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
 
   if (comp.echo && comp.echo.layer === 'front') echoType(ctx, comp.echo, W, H, short, pal)
   for (const bw of (comp.bigWords ?? []).slice(0, 2)) if (bw.layer === 'front' && bw.text.trim()) bigWord(ctx, bw, W, H, short, pal)
-  for (const a of (comp.accents ?? []).slice(0, 8)) if (a.layer !== 'behind') accent(ctx, a, W, H, short, pal)
-
-  for (const st of comp.stickers.slice(0, 4)) if (st.text.trim() || st.kind === 'arrow') sticker(ctx, st, W, H, S, pal)
 
   /** The colour behind a point: a panel, the photo, or the background. */
   const behind = (x: number, y: number) => {
@@ -1269,7 +1328,9 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
   const headUsed: Rect = { x: hr.x, y: hr.y, w: hr.w, h: head.h }
   const gap = 26 * S
 
-  // Subline: keep it under the headline if the boxes collide.
+  // Subline: keep it under the headline if the boxes collide. In a sliced subject's gap it is the big serif answer line.
+  const answer = !!comp.photo?.slice
+  const subFont = (sz: number) => (answer ? `400 ${sz}px 'DM Serif Display', Georgia, serif` : `400 ${sz}px ${BODY}`)
   let subRect: Rect | null = null
   let sub: ReturnType<typeof fitInBox> | null = null
   if (comp.subline && input.subline.trim()) {
@@ -1280,7 +1341,7 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
       r.h = Math.max(40 * S, r.h - (ny - r.y))
       r.y = ny
     }
-    sub = fitInBox(ctx, input.subline, r.w, r.h, sz => `400 ${sz}px ${BODY}`, 1.35, 38 * S, 16 * S)
+    sub = fitInBox(ctx, input.subline, r.w, r.h, subFont, 1.35, answer ? short * 0.085 : 38 * S, 16 * S)
     subRect = { ...r, h: sub.h }
   }
 
@@ -1298,6 +1359,29 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
     btnRect = { x: bx, y: by, w: btn.w, h: btn.h }
   }
 
+  // Front details and stickers, minus any that would cross the text: a decoration never runs through a word.
+  const textRects: Rect[] = [markRect, ...(btnRect ? [btnRect] : [])]
+  ctx.font = headFont(head.size)
+  head.lines.forEach((l, i) => { const lw = ctx.measureText(l).width; textRects.push({ x: alignX(hr, lw, comp.headline.align), y: hr.y + i * head.size * HEAD_LH, w: lw, h: head.size }) })
+  setTracking(ctx, 0)
+  if (sub && subRect && comp.subline) {
+    ctx.font = subFont(sub.size)
+    sub.lines.forEach((l, i) => { const lw = ctx.measureText(l).width; textRects.push({ x: alignX(subRect!, lw, comp.subline!.align), y: subRect!.y + i * sub!.size * 1.35, w: lw, h: sub!.size }) })
+  }
+  const pad = 10 * S
+  const clear = (r: Rect) => !textRects.some(t => overlaps(r, { x: t.x - pad, y: t.y - pad, w: t.w + 2 * pad, h: t.h + 2 * pad }))
+  for (const a of (comp.accents ?? []).slice(0, 8)) {
+    if (a.layer === 'behind') continue
+    const sz = clamp(a.size, 0.01, 0.3) * short
+    if (a.kind === 'crop-marks' || clear({ x: a.x * W - sz / 2, y: a.y * H - sz / 2, w: sz, h: sz })) accent(ctx, a, W, H, short, pal)
+  }
+  for (const st of comp.stickers.slice(0, 4)) {
+    if (!st.text.trim() && st.kind !== 'arrow') continue
+    const sw = clamp(st.size, 0.1, 0.42) * W
+    const c = stickerCentre(st, W, H)
+    if (clear({ x: c.x - sw / 2, y: c.y - sw * 0.25, w: sw, h: sw * 0.5 })) sticker(ctx, st, W, H, S, pal)
+  }
+
   // Draw the text.
   backing(headUsed)
   const headInk = inkOn(behind(hr.x + hr.w / 2, hr.y + head.h / 2).color)
@@ -1309,9 +1393,9 @@ function drawComposed(ctx: Ctx, W: number, H: number, S: number, pal: Palette, c
 
   if (sub && subRect && comp.subline) {
     backing(subRect)
-    ctx.font = `400 ${sub.size}px ${BODY}`
+    ctx.font = subFont(sub.size)
     ctx.fillStyle = inkOn(behind(subRect.x + subRect.w / 2, subRect.y + subRect.h / 2).color)
-    ctx.globalAlpha = 0.9
+    ctx.globalAlpha = answer ? 1 : 0.9
     sub.lines.forEach((l, i) => ctx.fillText(l, alignX(subRect!, ctx.measureText(l).width, comp.subline!.align), subRect!.y + i * sub!.size * 1.35))
     ctx.globalAlpha = 1
   }
