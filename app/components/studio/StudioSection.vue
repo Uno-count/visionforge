@@ -15,7 +15,7 @@ onMounted(() => {
     <header class="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 class="font-display text-[clamp(26px,3vw,36px)] font-bold leading-none">New creative</h1>
-        <p class="mt-2 text-sm text-muted-foreground">Fill in the client's context, add photos, pick sizes, then generate.</p>
+        <p class="mt-2 text-sm text-muted-foreground">Say what you want to post, add photos, pick a look if you like, then generate.</p>
       </div>
       <div class="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
         <NuxtLink v-if="studio.savedId.value" to="/history" class="underline-offset-4 hover:underline">Saved to history. Edits save automatically.</NuxtLink>

@@ -168,8 +168,8 @@ export const useStudio = createGlobalState(() => {
   const history = ref<string[]>([])
   /** Live trend research: Claude searches the web before writing (paid per search). */
   const webSearch = useLocalStorage('visionforge:web-search', false)
-  /** "quick": one request line, photos and sizes; Claude works out the rest. "detailed": the full brief. */
-  const mode = useLocalStorage<'quick' | 'detailed'>('visionforge:mode', 'quick')
+  /** The look picked in the inspiration gallery, or null to let Claude decide. */
+  const inspiration = useLocalStorage<string | null>('visionforge:inspiration', null, { serializer: StorageSerializers.object })
   const activeSize = ref(form.value.sizes[0] ?? 'ig-square')
   const seed = ref(hashString(SAMPLE_CREATIVE.headline))
   const loading = ref(false)
@@ -252,6 +252,7 @@ export const useStudio = createGlobalState(() => {
     heroIndex.value = 0
     brandKit.value = null
     proposals.value = []
+    inspiration.value = null
     angle.value = 'auto'
     error.value = ''
     status.value = ''
@@ -276,8 +277,9 @@ export const useStudio = createGlobalState(() => {
       .filter(p => p.img.naturalWidth)
       .map(p => ({ mediaType: 'image/jpeg', data: imageToBase64(p.img) }))
     return {
-      // Quick mode sends only what it shows: the details hidden in the full brief are left for Claude to work out.
-      context: mode.value === 'quick' ? { ...form.value, offer: '', goal: '', cta: '' } : form.value,
+      // The studio asks for one request line: offer, goal and button text are left for Claude to work out.
+      context: { ...form.value, offer: '', goal: '', cta: '' },
+      inspiration: inspirationByKey(inspiration.value)?.key ?? null,
       images,
       direction: { angle: angle.value, avoid: history.value.slice(-8) },
       cutouts: photos.value.filter(p => p.img.naturalWidth).flatMap((p, i) => (p.cutoutOn ? [i] : [])),
@@ -321,7 +323,7 @@ export const useStudio = createGlobalState(() => {
   }
 
   if (import.meta.client)
-    watchDebounced([form, photos, angle, history, webSearch, brandKit, mode], refreshEstimate, { deep: true, debounce: 1200 })
+    watchDebounced([form, photos, angle, history, webSearch, brandKit, inspiration], refreshEstimate, { deep: true, debounce: 1200 })
 
   // A different client starts a fresh history.
   watch(() => form.value.business.trim().toLowerCase(), () => { history.value = [] })
@@ -502,7 +504,7 @@ export const useStudio = createGlobalState(() => {
 
   return {
     logoImage,
-    mode, brandKit, brandKits, proposing, proposals, pickDirection, loadBrandKits, useBrandKit, newBrandKit, saveBrandKit, deleteBrandKit, proposeBrandKit,
+    inspiration, brandKit, brandKits, proposing, proposals, pickDirection, loadBrandKits, useBrandKit, newBrandKit, saveBrandKit, deleteBrandKit, proposeBrandKit,
     form, photos, heroIndex, heroPhoto, heroCutout, toggleCutout, creative, isSample, layout, backdrop, illustration, backgrounds, designs, originalPalette, angle, history, activeSize, seed,
     webSearch,
     loading, status, error, orderedSizes, maxPhotos: MAX_PHOTOS,
